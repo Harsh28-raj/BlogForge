@@ -1,0 +1,16 @@
+streamlit
+pandas
+python-dotenv
+
+langchain
+langchain-core
+langchain-community
+langchain-groq
+langgraph
+langsmith
+
+groq
+tavily-python
+
+pydantic
+requests
