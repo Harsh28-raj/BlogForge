@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 from fastapi.responses import JSONResponse
 
 from app import __version__
@@ -42,8 +43,11 @@ def config(settings: SettingsDep, jobs: JobsDep) -> Config:
 
 
 @router.get("/stats", tags=["blogs"])
-def stats(session: SessionDep, workspace: WorkspaceDep) -> Stats:
-    return repo.workspace_stats(session, workspace)
+def stats(
+    session: SessionDep, workspace: WorkspaceDep,
+    utc_offset: Annotated[int, Query(ge=-840, le=840, description="Minutes east of UTC.")] = 0,
+) -> Stats:  # fmt: skip
+    return repo.workspace_stats(session, workspace, utc_offset)
 
 
 @router.get("/images/{image_id}", tags=["blogs"], response_class=Response)

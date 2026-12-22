@@ -36,7 +36,7 @@ def _record(session: Session, kind: str, workspace_id: str, ip_hash: str) -> Non
 def spend_generation(session: Session, settings: Settings, workspace_id: str, ip_hash: str) -> None:
     if repo.count_active(session, workspace_id) >= settings.max_active_per_workspace:
         raise ApiError(
-            "rate_limited",
+            "too_many_active",
             "You already have the maximum number of blogs in progress. Wait for one to finish.",
             retry_after=30,
         )

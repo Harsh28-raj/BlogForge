@@ -11,6 +11,8 @@ from app.core.text import clean_text, one_line
 
 Status = Literal["queued", "running", "completed", "failed", "cancelled"]
 Stage = Literal["routing", "research", "planning", "writing", "editing", "images", "seo"]
+# An empty value means "no filter".
+StatusFilter = Literal["queued", "running", "completed", "failed", "cancelled", "active", ""]
 StageState = Literal["pending", "active", "done", "skipped"]
 Mode = Literal["closed_book", "hybrid", "open_book"]
 BlogKind = Literal["explainer", "tutorial", "news_roundup", "comparison", "system_design"]
@@ -73,6 +75,7 @@ class UpdateBlog(BaseModel):
     title: Annotated[Line, Field(min_length=1, max_length=200)] | None = None
     markdown: Annotated[str, BeforeValidator(_clean), Field(max_length=200_000)] | None = None
     favorite: bool | None = None
+    text_version: int | None = None
 
 
 class RefineRequest(BaseModel):
@@ -80,6 +83,7 @@ class RefineRequest(BaseModel):
 
     heading: Annotated[Line, Field(min_length=1, max_length=300)]
     instruction: Annotated[Line, Field(min_length=3, max_length=1000)]
+    section_index: Annotated[int, Field(ge=0)] | None = None
 
 
 class RefineResponse(BaseModel):
@@ -195,6 +199,7 @@ class Blog(BlogSummary):
     plan: Plan | None
     sections: list[Section]
     images: list[BlogImage]
+    text_version: int
     markdown: str
     seo: Seo | None
     error: ErrorInfo | None

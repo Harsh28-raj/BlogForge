@@ -5,6 +5,7 @@ import re
 import threading
 import time
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 
@@ -21,7 +22,7 @@ SUMMARY = {
 }  # fmt: skip
 FULL = SUMMARY | {
     "input", "mode", "mode_reason", "queries", "stages", "evidence", "plan", "sections", "images",
-    "markdown", "seo", "error", "duration_ms",
+    "markdown", "seo", "error", "duration_ms", "text_version",
 }  # fmt: skip
 
 
@@ -215,6 +216,12 @@ def test_patch_updates_text_metadata_and_score(api):
     assert body["excerpt"] == "Four words of text."
     assert body["title"] == "New name"
 
+    first, second = (image["url"] for image in blog["images"])
+    swapped = api.request(
+        "PATCH", f"/blogs/{blog['id']}", json={"markdown": f"![b]({second})\n\n![a]({first})"}
+    )
+    assert swapped.json()["cover_url"] == second
+
 
 def test_stats(api):
     blog = api.generate()
@@ -385,6 +392,114 @@ def test_refine(api):
 
     missing = api.request("POST", path, json={"heading": "No such part", "instruction": "Shorter"})
     assert missing.status_code == 422 and "heading" in missing.json()["error"]["fields"]
+
+
+def test_refine_by_index(api):
+    blog = api.generate()
+    text = "# T\n\n## Use `pip`\n\nOne.\n\n## Same\n\nTwo.\n\n## Same\n\nThree.\n"
+    api.request("PATCH", f"/blogs/{blog['id']}", json={"markdown": text})
+
+    def refine(heading: str, **extra):
+        body = {"heading": heading, "instruction": "Make it shorter", **extra}
+        return api.request("POST", f"/blogs/{blog['id']}/refine", json=body)
+
+    third = refine("Same", section_index=2)
+    assert third.status_code == 200 and "Two." not in third.json()["markdown"]
+    assert refine("Use pip").json()["markdown"].startswith("## Use `pip`\n")
+    for heading, index in (("Same", 0), ("Same", 7)):
+        moved = refine(heading, section_index=index)
+        assert (moved.status_code, error_code(moved)) == (409, "conflict")
+    assert refine("Same", section_index=-1).status_code == 422
+
+
+def test_text_version_guards_edits(api):
+    blog = api.generate()
+    path, version = f"/blogs/{blog['id']}", blog["text_version"]
+
+    def patch(**body):
+        return api.request("PATCH", path, json=body)
+
+    assert patch(favorite=True).json()["text_version"] == version
+    first = patch(markdown="# T\n\nFirst tab.", text_version=version)
+    assert first.json()["text_version"] == version + 1
+    second = patch(markdown="# T\n\nSecond tab.", favorite=False, text_version=version)
+    assert (second.status_code, error_code(second)) == (409, "conflict")
+    assert "text_version" in second.json()["error"]["fields"]
+    stored = api.request("GET", path).json()
+    assert "First tab." in stored["markdown"] and stored["favorite"] is True
+    assert patch(title="No check").json()["text_version"] == version + 2
+
+
+def test_text_version_check_is_part_of_the_write(api):
+    blog = api.generate()
+    with api.app.state.db.session() as session:
+        row = repo.get_blog(session, api.workspace, blog["id"])
+        session.commit()
+        api.request("PATCH", f"/blogs/{blog['id']}", json={"title": "Other tab"})
+        assert not repo.save_edit(session, row, {"title": "Late"}, edits_text=True)
+        session.rollback()
+    assert api.request("GET", f"/blogs/{blog['id']}").json()["title"] == "Other tab"
+
+
+def test_active_filter(gated_api, gate):
+    api = gated_api
+    first, second = api.create(), api.create()
+    assert gate.reached.wait(10)
+    listed = api.request("GET", "/blogs?status=active").json()
+    assert {item["id"] for item in listed["items"]} == {first["id"], second["id"]}
+    api.request("POST", f"/blogs/{first['id']}/cancel")
+    assert api.request("GET", "/blogs?status=active").json()["total"] == 1
+
+
+def test_stats_days_follow_the_callers_clock(api, monkeypatch):
+    blog = api.generate()
+    with api.app.state.db.session.begin() as session:
+        session.get(BlogRow, blog["id"]).created_at = datetime(2026, 3, 10, 19, 30, tzinfo=UTC)
+    monkeypatch.setattr(repo, "utcnow", lambda: datetime(2026, 3, 10, 20, 0, tzinfo=UTC))
+
+    def day(offset: str) -> list[str]:
+        days = api.request("GET", f"/stats{offset}").json()["by_day"]
+        assert len(days) == 30
+        return [days[-1]["date"], *(item["date"] for item in days if item["count"])]
+
+    assert day("") == ["2026-03-10", "2026-03-10"]
+    assert day("?utc_offset=330") == ["2026-03-11", "2026-03-11"]
+    assert day("?utc_offset=250") == ["2026-03-11", "2026-03-10"]
+    for bad in ("841", "-841", "x"):
+        response = api.request("GET", f"/stats?utc_offset={bad}")
+        assert response.status_code == 422 and "utc_offset" in response.json()["error"]["fields"]
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "field", "message"),
+    [
+        ("/blogs", {"topic": "ab"}, "topic", "Use at least 3 characters."),
+        ("/blogs", {"topic": "x" * 501}, "topic", "Use at most 500 characters."),
+        ("/blogs", {"topic": 5}, "topic", "Use text here."),
+        ("/blogs", {}, "topic", "This is required."),
+        ("/blogs", {"topic": "Fine", "length": "huge"}, "length", "Choose one of: short, medium, long."),
+        ("/blogs", {"topic": "Fine", "surprise": 1}, "surprise", "This field is not recognised."),
+        ("/blogs", {"topic": "Fine", "include_images": "maybe"}, "include_images", "Use true or false."),
+        ("/blogs?limit=0", None, "limit", "Use a number of at least 1."),
+        ("/blogs?limit=x", None, "limit", "Use a whole number."),
+        ("/blogs?favorite=maybe", None, "favorite", "Use true or false."),
+        (
+            "/blogs?status=odd", None, "status",
+            "Choose one of: queued, running, completed, failed, cancelled, active.",
+        ),
+    ],
+)  # fmt: skip
+def test_validation_messages_are_plain_sentences(api, path, body, field, message):
+    response = api.request("GET" if body is None else "POST", path, json=body)
+    assert response.status_code == 422
+    assert response.json()["error"]["fields"] == {field: message}
+
+
+def test_broken_json_is_reported_plainly(api):
+    response = api.request(
+        "POST", "/blogs", content=b'{"topic": ', headers={"Content-Type": "application/json"}
+    )
+    assert response.json()["error"]["fields"] == {"body": "The request is not valid JSON."}
 
 
 def test_live_run_is_released(api):

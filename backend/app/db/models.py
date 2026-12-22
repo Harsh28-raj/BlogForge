@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
@@ -75,6 +75,8 @@ class BlogRow(Base):
     sections: Mapped[list] = mapped_column(JSON, default=list)
     images: Mapped[list] = mapped_column(JSON, default=list)
     markdown: Mapped[str] = mapped_column(Text, default="")
+    # Rises whenever the title or markdown changes, so an edit based on old text can be refused.
+    text_version: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
     seo: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     error: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 

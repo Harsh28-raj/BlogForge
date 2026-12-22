@@ -24,8 +24,20 @@ def test_active_run_limit(make_api, gated_api, gate):
     api = gated_api
     api.create()
     api.create()
-    assert "in progress" in limited(post(api))
+    refused = post(api)
+    assert (refused.status_code, refused.json()["error"]["code"]) == (429, "too_many_active")
+    assert "in progress" in refused.json()["error"]["message"] and int(refused.headers["retry-after"]) > 0
     assert post(api, str(uuid.uuid4())).status_code == 202
+
+
+def test_active_run_limit_applies_to_retry(gated_api, gate):
+    api = gated_api
+    first = api.create()
+    api.request("POST", f"/blogs/{first['id']}/cancel")
+    api.create()
+    api.create()
+    refused = api.request("POST", f"/blogs/{first['id']}/retry")
+    assert (refused.status_code, refused.json()["error"]["code"]) == (429, "too_many_active")
 
 
 def test_daily_limit_survives_deleting_blogs(make_api):

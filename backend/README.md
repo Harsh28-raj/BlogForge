@@ -57,5 +57,5 @@ router -> research -> orchestrator -> worker (per section) -> merge
 - **Set `CORS_ORIGINS`** to the web app's address.
 - **Set `TRUSTED_PROXY_HOPS` or `CLIENT_IP_HEADER`** behind a proxy. Without one, all visitors share a
   single per-IP limit.
-- Tables, and any new nullable columns, are added at startup. There is no migration tool yet; add Alembic
+- Tables, and any new columns that are nullable or have a server default, are added at startup. There is no migration tool yet; add Alembic
   before changing a column.

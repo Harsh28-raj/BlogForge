@@ -224,14 +224,35 @@ def test_existing_databases_gain_new_columns(tmp_path):
     path = tmp_path / "old.db"
     db = Database(f"sqlite:///{path.as_posix()}")
     db.create_tables()
+    old_id, _ = add_run(db, heartbeat_age=1)
     with sqlite3.connect(path) as connection:
         connection.execute("ALTER TABLE blogs DROP COLUMN heartbeat_at")
+        connection.execute("ALTER TABLE blogs DROP COLUMN text_version")
     connection.close()
     db.create_tables()
     db.create_tables()
     blog_id, _ = add_run(db, heartbeat_age=1)
     assert status_of(db, blog_id) == "running"
+    with db.session() as session:
+        assert session.get(BlogRow, old_id).text_version == 1
     db.dispose()
+
+
+def test_cover_is_the_first_finished_image_in_the_article(database):
+    blog_id, run_id = add_run(database, heartbeat_age=1)
+    progress = Progress(database, LiveRun(blog_id, run_id), timeout=60)
+
+    def cover() -> str | None:
+        with database.session() as session:
+            return session.get(BlogRow, blog_id).cover_url
+
+    late, early, broken = (progress.image_started(task_id, "a", "c") for task_id in (5, 2, 1))
+    assert cover() is None
+    progress.image_done(late, b"x", "image/png")
+    assert cover().endswith(late)
+    progress.image_done(early, b"x", "image/png")
+    progress.image_failed(broken)
+    assert cover().endswith(early)
 
 
 def test_orphan_limit_must_exceed_the_heartbeat():

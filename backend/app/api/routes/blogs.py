@@ -24,7 +24,7 @@ from app.schemas.blog import (
     RefineRequest,
     RefineResponse,
     Seo,
-    Status,
+    StatusFilter,
     UpdateBlog,
 )
 from app.services import export as exporter
@@ -39,7 +39,7 @@ from app.services.events import (
 from app.services.jobs import JobManager
 from app.services.progress import read_live
 from app.services.quota import spend_generation, spend_refine
-from app.services.refine import refine_section
+from app.services.refine import refine_section, require_section
 from app.services.seo import reanalyse
 
 PING_SECONDS = 15.0
@@ -91,7 +91,7 @@ def list_blogs(
     session: SessionDep,
     workspace: WorkspaceDep,
     q: Annotated[str, Query(max_length=200)] = "",
-    status: Annotated[Status | Literal[""] | None, Query()] = None,
+    status: Annotated[StatusFilter | None, Query()] = None,
     favorite: Annotated[bool | Literal[""] | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
@@ -114,46 +114,62 @@ def update_blog(
 ) -> Blog:
     edits_text = payload.title is not None or payload.markdown is not None
     with jobs.admission:
-        row = _load(session, workspace, blog_id, lock=True)
-        if edits_text and row.status in repo.ACTIVE:
-            raise ApiError("conflict", "This blog is still being written. Wait for it to finish, or stop it.")
-        if payload.favorite is not None:
-            row.favorite = payload.favorite
-        if edits_text:
-            _apply_text(row, payload)
-        row.updated_at = utcnow()
-        session.commit()
+        for _ in range(3):
+            row = _load(session, workspace, blog_id, lock=True)
+            if edits_text and row.status in repo.ACTIVE:
+                raise ApiError(
+                    "conflict", "This blog is still being written. Wait for it to finish, or stop it."
+                )
+            if payload.text_version is not None and payload.text_version != row.text_version:
+                raise _text_changed()
+            values = _text_values(row, payload) if edits_text else {}
+            if payload.favorite is not None:
+                values["favorite"] = payload.favorite
+            if repo.save_edit(session, row, values, edits_text=edits_text):
+                session.commit()
+                break
+            session.rollback()  # another instance changed it after we read it; look again
+        else:
+            raise _text_changed()
     return _snapshot(jobs, workspace, blog_id)
 
 
-def _apply_text(row: BlogRow, payload: UpdateBlog) -> None:
+def _text_changed() -> ApiError:
+    return ApiError(
+        "conflict",
+        "This blog was changed somewhere else. Reload it before saving.",
+        fields={"text_version": "The saved text is a different version."},
+    )
+
+
+def _text_values(row: BlogRow, payload: UpdateBlog) -> dict:
+    """Column values for edited text, with everything that is computed from it."""
     old_title = row.title
+    title = row.title if payload.title is None else payload.title
     markdown = row.markdown if payload.markdown is None else payload.markdown
-    if payload.title is not None:
-        row.title = payload.title
-        # Keep the article's own title line in step, unless the caller sent new text as well.
-        if payload.markdown is None:
-            found = headings(markdown)
-            if found and found[0][1] == 1 and found[0][2] == old_title:
-                lines = markdown.split("\n")
-                lines[found[0][0]] = f"# {payload.title}"
-                markdown = "\n".join(lines)
-    row.markdown = markdown
-    row.word_count = count_words(markdown)
-    row.reading_minutes = reading_minutes(row.word_count)
-    row.excerpt = excerpt(markdown)
+    if payload.title is not None and payload.markdown is None:
+        # Keep the article's own title line in step, since the caller sent no new text.
+        found = headings(markdown)
+        if found and found[0][1] == 1 and found[0][2] == old_title:
+            lines = markdown.split("\n")
+            lines[found[0][0]] = f"# {payload.title}"
+            markdown = "\n".join(lines)
     ids = exporter.referenced_images(markdown)
     stored = {image["id"]: image["url"] for image in row.images if image["state"] == "done"}
-    row.cover_url = next((stored[image_id] for image_id in ids if image_id in stored), None)
+    total = count_words(markdown)
+    seo = None
     if markdown.strip():
         previous = Seo.model_validate(row.seo) if row.seo else None
         seo = reanalyse(
-            previous, old_title=old_title, title=row.title, topic=row.topic, markdown=markdown,
+            previous, old_title=old_title, title=title, topic=row.topic, markdown=markdown,
             language=row.input["language"],
         )  # fmt: skip
-        row.seo, row.seo_score = seo.model_dump(), seo.score
-    else:
-        row.seo, row.seo_score = None, None
+    return {
+        "title": title, "markdown": markdown, "word_count": total, "reading_minutes": reading_minutes(total),
+        "excerpt": excerpt(markdown),
+        "cover_url": next((stored[image_id] for image_id in ids if image_id in stored), None),
+        "seo": seo.model_dump() if seo else None, "seo_score": seo.score if seo else None,
+    }  # fmt: skip
 
 
 @router.delete("/{blog_id}", status_code=204)
@@ -189,6 +205,7 @@ def retry_blog(
         repo.delete_images(session, blog_id)
         for key, value in repo.initial_values(row.topic).items():
             setattr(row, key, value)
+        row.text_version += 1
         row.demo = jobs.providers.demo
         row.updated_at = utcnow()
         queued = repo.to_blog(row)
@@ -207,7 +224,8 @@ def refine_blog(
     if not row.markdown.strip():
         raise ApiError("conflict", "This blog has no text to rewrite.")
     # Read everything first: the model call is slow and must not hold a database connection.
-    title, markdown = row.title, row.markdown
+    title = row.title
+    section = require_section(row.markdown, payload.heading, payload.section_index)
     evidence = [Evidence.model_validate(item) for item in row.evidence]
     session.rollback()
     if not _refine_slots.acquire(blocking=False):
@@ -217,8 +235,7 @@ def refine_blog(
             spend_refine(session, settings, workspace, ip_hash)
             session.commit()
         text = refine_section(
-            jobs.providers.llm, title=title, markdown=markdown, heading=payload.heading,
-            instruction=payload.instruction, evidence=evidence,
+            jobs.providers.llm, section, title=title, instruction=payload.instruction, evidence=evidence,
         )  # fmt: skip
     finally:
         _refine_slots.release()

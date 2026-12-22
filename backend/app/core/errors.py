@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -17,6 +18,7 @@ STATUS_BY_CODE = {
     "not_found": 404,
     "conflict": 409,
     "rate_limited": 429,
+    "too_many_active": 429,
     "provider_error": 502,
     "internal_error": 500,
 }
@@ -56,8 +58,31 @@ def error_response(error: ApiError) -> JSONResponse:
 
 
 def _readable(error: dict) -> str:
-    message = str(error.get("msg", "Invalid value"))
-    return message.removeprefix("Value error, ")
+    """A plain sentence for a Pydantic error, whose own wording is meant for developers."""
+    kind, context = str(error.get("type")), error.get("ctx") or {}
+    if kind == "value_error":  # raised by our own validators
+        return str(error.get("msg", "")).removeprefix("Value error, ")
+    if kind in ("string_too_short", "too_short"):
+        least = context.get("min_length", 1)
+        return "This cannot be empty." if least == 1 else f"Use at least {least} characters."
+    if kind in ("string_too_long", "too_long"):
+        return f"Use at most {context.get('max_length')} characters."
+    if kind == "literal_error":
+        return f"Choose one of: {', '.join(re.findall(r"'([^']+)'", str(context.get('expected'))))}."
+    if kind == "greater_than_equal":
+        return f"Use a number of at least {context.get('ge')}."
+    if kind == "less_than_equal":
+        return f"Use a number of at most {context.get('le')}."
+    if kind.startswith("int_"):
+        return "Use a whole number."
+    if kind.startswith("bool_"):
+        return "Use true or false."
+    return {
+        "missing": "This is required.",
+        "extra_forbidden": "This field is not recognised.",
+        "string_type": "Use text here.",
+        "json_invalid": "The request is not valid JSON.",
+    }.get(kind, "This value is not valid.")
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -69,8 +94,9 @@ def install_error_handlers(app: FastAPI) -> None:
     async def handle_validation(_: Request, exc: RequestValidationError) -> JSONResponse:
         fields: dict[str, str] = {}
         for error in exc.errors():
-            parts = [str(part) for part in error["loc"] if part not in ("body", "query", "path", "header")]
-            fields.setdefault(".".join(parts) or "body", _readable(error))
+            # Later parts name a branch of a union or a position in broken JSON, not a field.
+            name = next((part for part in error["loc"][1:2] if isinstance(part, str)), "body")
+            fields.setdefault(name, _readable(error))
         return JSONResponse(
             error_body("validation_error", "Some fields need attention.", fields), status_code=422
         )

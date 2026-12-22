@@ -50,7 +50,7 @@ def illustrate(job: ImageJob, runtime: Runtime[PipelineContext]) -> PipelineStat
     provider = ctx.providers.images
     assert provider is not None
     alt, caption = truncate(spec.alt, 250), truncate(spec.caption, 250)
-    image_id = ctx.progress.image_started(alt, caption)
+    image_id = ctx.progress.image_started(spec.task_id, alt, caption)
     try:
         result = with_retry(
             lambda: provider.generate(spec.prompt[:2000]),

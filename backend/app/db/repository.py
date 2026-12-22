@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.orm import Session, load_only
@@ -76,7 +76,9 @@ def list_blogs(
         where.append(
             or_(BlogRow.title.ilike(pattern, escape="\\"), BlogRow.topic.ilike(pattern, escape="\\"))
         )
-    if status:
+    if status == "active":
+        where.append(BlogRow.status.in_(ACTIVE))
+    elif status:
         where.append(BlogRow.status == status)
     if favorite is not None:
         where.append(BlogRow.favorite == favorite)
@@ -108,11 +110,26 @@ def update_active_run(
     The check is part of the UPDATE, so a runner that lost its run (cancelled, retried, or failed by
     another process) can never overwrite the row.
     """
+    if "title" in values or "markdown" in values:
+        values = {**values, "text_version": BlogRow.text_version + 1}
     result = session.execute(
         update(BlogRow)
         .where(BlogRow.id == blog_id, BlogRow.run_id == run_id, BlogRow.status.in_(ACTIVE), *extra)
         .values(**values, updated_at=utcnow())
         .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
+
+
+def save_edit(session: Session, row: BlogRow, values: dict, *, edits_text: bool) -> bool:
+    """Write a user's edit only if the text is still the version in `row`, in one UPDATE."""
+    query = update(BlogRow).where(BlogRow.id == row.id, BlogRow.text_version == row.text_version)
+    if edits_text:
+        query = query.where(BlogRow.status.not_in(ACTIVE))
+    if values.get("title", row.title) != row.title or values.get("markdown", row.markdown) != row.markdown:
+        values = {**values, "text_version": BlogRow.text_version + 1}
+    result = session.execute(
+        query.values(**values, updated_at=utcnow()).execution_options(synchronize_session=False)
     )
     return result.rowcount == 1
 
@@ -191,7 +208,8 @@ def purge_usage(session: Session, before: datetime) -> None:
     session.execute(delete(UsageRow).where(UsageRow.created_at < before))
 
 
-def workspace_stats(session: Session, workspace_id: str, today: date | None = None) -> Stats:
+def workspace_stats(session: Session, workspace_id: str, utc_offset: int = 0) -> Stats:
+    """Totals, plus the last 30 days as seen by someone `utc_offset` minutes east of UTC."""
     mine = BlogRow.workspace_id == workspace_id
     done = BlogRow.status == "completed"
     total = session.scalar(select(func.count()).select_from(BlogRow).where(mine)) or 0
@@ -205,17 +223,18 @@ def workspace_stats(session: Session, workspace_id: str, today: date | None = No
         ).where(mine, done)
     ).one()
 
-    today = today or datetime.now(UTC).date()
+    offset = timedelta(minutes=utc_offset)
+    today = (utcnow() + offset).date()
     first = today - timedelta(days=29)
     days = {(first + timedelta(days=i)).isoformat(): [0, 0] for i in range(30)}
-    since = datetime.combine(first, datetime.min.time(), tzinfo=UTC)
+    since = datetime.combine(first, datetime.min.time(), tzinfo=UTC) - offset
     # Grouped here rather than in SQL because date functions differ between SQLite and Postgres.
     for created_at, status, word_count in session.execute(
         select(BlogRow.created_at, BlogRow.status, BlogRow.word_count).where(
             mine, BlogRow.created_at >= since
         )
     ):
-        if day := days.get(created_at.date().isoformat()):
+        if day := days.get((created_at + offset).date().isoformat()):
             day[0] += 1
             day[1] += word_count if status == "completed" else 0
     return Stats(

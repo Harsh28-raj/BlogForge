@@ -52,6 +52,7 @@ class Progress:
         self._stages = {stage["stage"]: StageInfo(**stage) for stage in repo.fresh_stages()}
         self._sections: dict[int, Section] = {}
         self._images: dict[str, BlogImage] = {}
+        self._image_order: dict[str, int] = {}
 
     @property
     def cancelled(self) -> threading.Event:
@@ -155,8 +156,10 @@ class Progress:
                 excerpt=excerpt(markdown),
             )  # fmt: skip
 
-    def image_started(self, alt: str, caption: str) -> str:
+    def image_started(self, task_id: int, alt: str, caption: str) -> str:
         image = BlogImage(id=new_id(), alt=alt, caption=caption)
+        with self._run.lock:
+            self._image_order[image.id] = task_id
         self._set_image(image)
         return image.id
 
@@ -172,10 +175,9 @@ class Progress:
         with self._step():
             self._images[image.id] = image
             values: dict[str, object] = {"images": [item.model_dump() for item in self._images.values()]}
-            if image.state == "done" and not any(
-                item.state == "done" and item.id != image.id for item in self._images.values()
-            ):
-                values["cover_url"] = image.url
+            if finished := [item for item in self._images.values() if item.state == "done"]:
+                # Images finish in any order; the cover is the one that comes first in the article.
+                values["cover_url"] = min(finished, key=lambda item: self._image_order[item.id]).url
             self._save(row, **values)
             self._run.publish("image", image)
 

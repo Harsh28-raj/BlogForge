@@ -159,7 +159,7 @@ def test_find_section_extent():
     section = find_section(ARTICLE, "## how SEARCH works")
     assert section.markdown.startswith("## How search works") and "[two]" in section.markdown
     assert "Limits" not in section.markdown
-    assert find_section(ARTICLE, "Detail").level == 3
+    assert find_section(ARTICLE, "Detail") is None, "only level 2 headings are sections"
     assert find_section(ARTICLE, "Vector databases explained") is None
     assert find_section(ARTICLE, "not a heading") is None
 
@@ -171,8 +171,44 @@ def test_restore_keeps_heading_images_and_drops_new_links():
     assert text.count("![diagram](/api/v1/images/x)") == 1
     kept = restore("## H\n\n![diagram](/api/v1/images/x)\n\nText", section, [])
     assert kept == "## How search works\n\n![diagram](/api/v1/images/x)\n\nText"
-    detail = restore("### Detail\n\nShort.", find_section(ARTICLE, "Detail"), [])
-    assert detail == "### Detail\n\nShort."
+
+
+DUPLICATES = """# T
+
+## Use `pip`
+
+One.
+
+```md
+## Setup
+```
+
+## Setup
+
+Two.
+
+### Setup
+
+## Setup
+
+Three.
+
+## **Bold** [link](https://a.example) \\*star\\* snake_case
+"""
+
+
+def test_sections_are_found_by_index_and_by_visible_text():
+    assert "Two." in find_section(DUPLICATES, "Setup", 1).markdown
+    assert "Three." in find_section(DUPLICATES, "Setup", 2).markdown
+    assert find_section(DUPLICATES, "Use `pip`", 0).title == "Use `pip`"
+    assert find_section(DUPLICATES, "Use pip", 0) is None, "an index needs the raw heading"
+    assert find_section(DUPLICATES, "Setup", 0) is None
+    assert find_section(DUPLICATES, "Setup", 9) is None
+    assert "Two." in find_section(DUPLICATES, "Setup").markdown
+    assert find_section(DUPLICATES, "use pip").title == "Use `pip`"
+    assert find_section(DUPLICATES, "Bold link *star* snake_case")
+    raw_first = "## Use pip\n\nA\n\n## Use `pip`\n\nB"
+    assert "B" in find_section(raw_first, "Use `pip`").markdown
 
 
 def checks(seo) -> dict[str, str]:

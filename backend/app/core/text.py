@@ -89,6 +89,19 @@ def _heading(line: str) -> tuple[int, str] | None:
     return len(match[1]), text
 
 
+def heading_source(value: str) -> str:
+    """Normalise a heading's Markdown source the way `headings` reads it from the article."""
+    found = _heading(f"## {one_line(value)}")
+    return one_line(found[1]) if found else ""
+
+
+def heading_label(source: str) -> str:
+    """A heading as a reader sees it, for comparing: inline markup removed, case ignored."""
+    text = LINK_RE.sub(r"\1", IMAGE_RE.sub(r"\1", source))
+    text = re.sub(r"(?<!\\)(?:[*`~]|(?<!\w)_|_(?!\w))", "", text)
+    return one_line(re.sub(r"\\([^\w\s])", r"\1", text)).casefold()
+
+
 def _drop_comments(text: str) -> str:
     out = []
     position = 0

@@ -5,6 +5,7 @@ from pathlib import Path
 from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.schema import CreateColumn
 
 from app.db.models import Base
 
@@ -15,21 +16,24 @@ class Database:
         self.session: sessionmaker[Session] = sessionmaker(self.engine, expire_on_commit=False)
 
     def create_tables(self) -> None:
-        """Create missing tables, then add nullable columns that an older database lacks.
+        """Create missing tables, then add columns that an older database lacks.
 
-        That covers additive changes only. Introduce Alembic before changing an existing column.
+        A new column must be nullable or have a server default, which fills the existing
+        rows. Introduce Alembic before changing an existing column.
         """
         Base.metadata.create_all(self.engine)
         existing = inspect(self.engine)
         prepare = self.engine.dialect.identifier_preparer
+        dialect = self.engine.dialect
         for table in Base.metadata.sorted_tables:
             present = {column["name"] for column in existing.get_columns(table.name)}
             for column in table.columns:
-                if column.name not in present and column.nullable:
-                    kind = column.type.compile(self.engine.dialect)
-                    name = f"{prepare.format_table(table)} ADD COLUMN {prepare.format_column(column)}"
+                if column.name not in present and (column.nullable or column.server_default is not None):
+                    definition = CreateColumn(column).compile(dialect=dialect)
                     with self.engine.begin() as connection:
-                        connection.execute(text(f"ALTER TABLE {name} {kind}"))
+                        connection.execute(
+                            text(f"ALTER TABLE {prepare.format_table(table)} ADD COLUMN {definition}")
+                        )
 
     def ping(self) -> None:
         with self.engine.connect() as connection:
