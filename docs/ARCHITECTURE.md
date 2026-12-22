@@ -197,6 +197,7 @@ At startup, missing tables are created and missing nullable columns are added. A
 | Failure | What happens |
 |---|---|
 | A provider times out, drops the connection or returns a 5xx | Retried with growing delays, up to `PROVIDER_MAX_ATTEMPTS` |
+| A text model's per-minute limit is reached | The last available model waits up to 10 minutes per call, and the wait does not count as an attempt. On a free plan a run can pause for minutes and then continue |
 | A provider asks us to wait | We wait as long as it asks, up to 75 seconds. A longer wait means a spent daily quota, so the run fails at once |
 | Groq keeps failing and a Google key is set | Gemini takes over for that call |
 | Some searches fail | The article continues and its research note says coverage may be incomplete |

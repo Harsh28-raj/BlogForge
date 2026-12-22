@@ -25,7 +25,7 @@ Nothing is required. With no settings at all the backend runs in demo mode on SQ
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Fallback text model |
 | `GEMINI_IMAGE_MODEL` | `gemini-3.1-flash-lite-image` | Has no free tier |
 | `PROVIDER_TIMEOUT_SECONDS` | `60` | For one call. Searches use at most 30 |
-| `PROVIDER_MAX_ATTEMPTS` | `4` | 1 to 10. Images and searches use at most 3 |
+| `PROVIDER_MAX_ATTEMPTS` | `4` | 1 to 10. Images and searches use at most 3. Waiting out a text model's rate limit does not count |
 | `DEMO_DELAY` | `0.04` | Seconds between chunks of demo text. `0` is instant, which suits tests |
 
 To write with Gemini alone, set `GOOGLE_API_KEY` and `DEMO_MODE=false`. In `auto`, only a Groq key turns demo mode off.

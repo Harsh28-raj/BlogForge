@@ -5,7 +5,7 @@ The contract between `backend/` and `frontend/`. Change it here first, then in b
 - Base path: `/api/v1`. JSON uses `snake_case`. Timestamps are ISO 8601 UTC with a `Z` suffix.
 - **Workspace header:** every `/blogs*` and `/stats` request needs `X-Workspace-Id: <uuid v4>`. The browser creates one and keeps it in localStorage. It scopes all data and acts as an unguessable bearer value, not as user authentication. Missing or malformed: `400 invalid_workspace`. Another workspace's blog: `404 not_found`.
 - **Errors** always look like `{"error": {"code": "string", "message": "readable sentence", "fields": {"topic": "..."} | null}}`.
-  Codes: `invalid_workspace` 400, `validation_error` 422, `not_found` 404, `conflict` 409, `rate_limited` 429 (with `Retry-After`), `provider_error` 502, `internal_error` 500.
+  Codes: `invalid_workspace` 400, `validation_error` 422, `not_found` 404, `conflict` 409, `rate_limited` 429 (with `Retry-After`), `too_many_active` 429 (the workspace already has its maximum of running blogs), `provider_error` 502, `internal_error` 500.
 
 ## Endpoints
 
@@ -16,15 +16,15 @@ The contract between `backend/` and `frontend/`. Change it here first, then in b
 | POST | `/blogs` | Start a generation | 202 `Blog` |
 | GET | `/blogs?q=&status=&favorite=&limit=20&offset=0` | List, newest first | 200 `{items: BlogSummary[], total, limit, offset}` |
 | GET | `/blogs/{id}` | Full snapshot, also valid mid-run | 200 `Blog` |
-| PATCH | `/blogs/{id}` | Edit `{title?, markdown?, favorite?}` | 200 `Blog`; `markdown`/`title` during a run gives 409 |
+| PATCH | `/blogs/{id}` | Edit `{title?, markdown?, favorite?, text_version?}` | 200 `Blog`; `markdown`/`title` during a run gives 409. See Text versions |
 | DELETE | `/blogs/{id}` | Delete, cancelling first if running | 204 |
 | GET | `/blogs/{id}/events` | Live progress (SSE) | 200 `text/event-stream` |
 | POST | `/blogs/{id}/cancel` | Stop a run | 202 `Blog`; 409 if not running |
 | POST | `/blogs/{id}/retry` | Rerun a failed or cancelled blog with the same input | 202 `Blog`; 409 otherwise |
-| POST | `/blogs/{id}/refine` | Rewrite one section: `{heading, instruction}` | 200 `{markdown}` replacement section, **not saved**; the client applies it and PATCHes |
+| POST | `/blogs/{id}/refine` | Rewrite one section: `{heading, instruction, section_index?}` | 200 `{markdown}` replacement section, **not saved**; the client applies it and PATCHes |
 | GET | `/blogs/{id}/export?format=md\|html\|docx\|zip` | Download | 200 file with `Content-Disposition` |
 | GET | `/images/{image_id}` | Image bytes, public by unguessable id, immutable cache | 200 image |
-| GET | `/stats` | Workspace totals | 200 `Stats` |
+| GET | `/stats?utc_offset=0` | Workspace totals. `utc_offset` is minutes east of UTC (-840 to 840) and sets where each day starts | 200 `Stats` |
 
 PDF export is the browser's print dialog with a print stylesheet.
 
@@ -67,6 +67,7 @@ interface Blog extends BlogSummary {
   input: Required<CreateBlog>; mode: Mode | null; mode_reason: string | null; queries: string[];
   stages: { stage: Stage; state: StageState; started_at: string | null; finished_at: string | null }[]; // always all 7, in order
   evidence: Evidence[]; plan: Plan | null; sections: Section[]; images: BlogImage[];
+  text_version: number;          // starts at 1, rises when title or markdown changes, not for favorite
   markdown: string;              // "" until assembled; images as ![alt](/api/v1/images/{id})
   seo: Seo | null; error: { code: string; message: string } | null; duration_ms: number | null }
 
@@ -110,3 +111,19 @@ With `DEMO_MODE=true`, or `auto` and no `GROQ_API_KEY`, the same graph runs with
 - A blog's `error.code` can also be `interrupted` (the server stopped mid-run) or `timeout`. Both can be retried.
 - An oversized request body returns 422 `validation_error`. Refining a heading that does not exist returns 422 with `fields.heading`.
 - Sections are written in parallel up to the server's `WORKER_CONCURRENCY`, 2 by default.
+
+### Listing
+
+`status` accepts any `Status`, plus `active` for queued and running together.
+
+### Text versions
+
+A client that edits text sends the `text_version` it loaded. If the stored version differs, the server saves nothing and returns 409 `conflict` with `fields.text_version`, so a second tab cannot silently erase the first one's work. Leaving it out skips the check. The check and the write are one atomic update.
+
+### Refining a section
+
+`section_index` is the zero-based position among the article's level 2 headings, ignoring `#` lines inside code fences. `heading` is that heading's raw Markdown source without the leading `## `. If the heading at that position differs, the article has changed and the server returns 409 `conflict`. Without `section_index`, the first level 2 heading that matches is used, comparing raw source and then text with inline markup removed.
+
+### Cover
+
+`cover_url` is the first finished image in document order, during a run and after edits.
