@@ -12,7 +12,7 @@ flowchart LR
   subgraph api["API process, backend/"]
     routes[FastAPI routes]
     jobs["Job manager<br/>thread pool"]
-    graph["LangGraph pipeline"]
+    pipe["LangGraph pipeline"]
     hub["Event hub<br/>in memory"]
   end
   db[("SQLite or Postgres")]
@@ -23,14 +23,14 @@ flowchart LR
   web -- "JSON over HTTPS" --> routes
   routes -- "live events, SSE" --> web
   routes --> jobs
-  jobs --> graph
-  graph -- "progress" --> hub
+  jobs --> pipe
+  pipe -- "progress" --> hub
   hub --> routes
   routes --> db
-  graph --> db
-  graph --> groq
-  graph --> tavily
-  graph --> img
+  pipe --> db
+  pipe --> groq
+  pipe --> tavily
+  pipe --> img
 ```
 
 - **Frontend** (`frontend/`): a static site built with Vite and React. It holds no secrets. It talks only to the API.
