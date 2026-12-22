@@ -100,3 +100,13 @@ The first event is always `snapshot`, holding a full `Blog`, so a reconnecting c
 ## Demo mode
 
 With `DEMO_MODE=true`, or `auto` and no `GROQ_API_KEY`, the same graph runs with scripted model, search and image providers. No external calls are made. Blogs carry `demo: true`, the UI must label them as sample output, and evidence URLs use `example.com`.
+
+## Clarifications
+
+- `markdown` starts with a `# Title` line, so clients must not render the title twice. It ends with `## Sources` when sources are cited.
+- A `section` event with `state: "writing"` and empty `markdown` marks a start, or a restart after a failed attempt. Clear any streamed text for that section.
+- `route` can arrive a second time if research changes the mode.
+- After a failure or cancel, `stage` keeps the stage where the run stopped, and that stage's state returns to `pending`.
+- A blog's `error.code` can also be `interrupted` (the server stopped mid-run) or `timeout`. Both can be retried.
+- An oversized request body returns 422 `validation_error`. Refining a heading that does not exist returns 422 with `fields.heading`.
+- Sections are written in parallel up to the server's `WORKER_CONCURRENCY`, 2 by default.
