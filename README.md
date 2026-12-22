@@ -4,6 +4,8 @@ BlogForge turns a topic into a researched, illustrated article. Several agents p
 
 It is a FastAPI and LangGraph backend with a React frontend. The two are separate apps and are deployed separately.
 
+**Live:** <https://blogforge-eta.vercel.app>. The API runs on a free plan and sleeps when idle, so the first visit can take about a minute. The site writes a limited number of articles a day and has images turned off.
+
 ![The landing page, with a box to enter a topic](frontend/docs/screenshots/landing.png)
 
 ## What it does
