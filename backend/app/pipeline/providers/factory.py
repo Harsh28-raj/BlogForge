@@ -30,7 +30,8 @@ def build_providers(settings: Settings) -> Providers:
     timeout = settings.provider_timeout_seconds
     models: list[LLMProvider] = []
     if key := _value(settings.groq_api_key):
-        models.append(GroqProvider(key, settings.groq_model, timeout))
+        names = dict.fromkeys((settings.groq_model, settings.groq_fallback_model.strip()))
+        models += [GroqProvider(key, name, timeout) for name in names if name]
     if key := _value(settings.google_api_key):
         models.append(GeminiProvider(key, settings.gemini_model, timeout))
     if not models:

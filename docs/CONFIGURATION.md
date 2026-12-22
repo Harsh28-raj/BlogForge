@@ -22,6 +22,7 @@ Nothing is required. With no settings at all the backend runs in demo mode on SQ
 | `MAX_IMAGES_PER_BLOG` | `3` | 0 to 3 |
 | `HF_IMAGE_MODEL` | `black-forest-labs/FLUX.1-schnell` | A text-to-image model. Accept the terms of the default one on [its page](https://huggingface.co/black-forest-labs/FLUX.1-schnell) while signed in to the account that owns the token |
 | `HF_INFERENCE_PROVIDER` | `auto` | Which company behind Hugging Face runs the model |
+| `GROQ_FALLBACK_MODEL` | `openai/gpt-oss-20b` | Second Groq model, used when the first fails or reaches a limit. Groq counts limits per model. Empty turns it off |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Fallback text model |
 | `GEMINI_IMAGE_MODEL` | `gemini-3.1-flash-lite-image` | Has no free tier |
 | `PROVIDER_TIMEOUT_SECONDS` | `60` | For one call. Searches use at most 30 |

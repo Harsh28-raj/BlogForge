@@ -33,7 +33,7 @@ To keep data longer than a month without paying, use an outside database. See [U
 | [Hugging Face](https://huggingface.co/docs/inference-providers/pricing) | Images | None. Buy credits or subscribe to PRO |
 | [Gemini](https://aistudio.google.com/docs/pricing) | Images, and fallback text | Text has a free tier. The default image model has none and costs about $0.034 an image |
 
-An article takes roughly one request for each section, plus several for planning and editing. We estimate that the Groq free plan covers about 8 medium articles a day. That is an estimate, not a measurement. Long articles run slowly on it, because the pipeline waits when it reaches the per-minute limit.
+An article takes roughly one request for each section, plus several for planning and editing. In our first live test, four short to medium articles used up the 100 daily requests of the main model, because requests refused by the per-minute limit seem to count too. Groq counts limits per model, so the fallback model (`GROQ_FALLBACK_MODEL`) roughly doubles that. Plan for about 8 articles a day, fewer if other apps share the account. Long articles run slowly on it, because the pipeline waits when it reaches the per-minute limit.
 
 BlogForge allows 100 articles a day by default, far more than that plan. Set `BLOGS_PER_DAY_GLOBAL` to what your plan can carry, such as `8`. Visitors then get a clear message about the limit instead of an article that fails halfway.
 

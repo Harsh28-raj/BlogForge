@@ -12,7 +12,14 @@ from app.pipeline.editing import assemble, image_markdown, keep_known_links, nor
 from app.pipeline.errors import ProviderError, RunCancelled
 from app.pipeline.nodes.planning import finalise_plan
 from app.pipeline.nodes.research import prefer_recent, safe_url, usable_results
-from app.pipeline.providers.base import LanguageModel, Prompt, SearchResult, strict_schema, with_retry
+from app.pipeline.providers.base import (
+    LanguageModel,
+    Prompt,
+    SearchResult,
+    strict_schema,
+    wait_advice,
+    with_retry,
+)
 from app.pipeline.providers.demo import DemoImages, DemoModel, DemoSearch
 from app.pipeline.state import PlanDraft
 from app.schemas.blog import CreateBlog, Evidence
@@ -417,3 +424,31 @@ def test_rate_limit_waits_do_not_use_up_attempts():
 
 def test_model_text_uses_plain_hyphens():
     assert model_text("Retrieval\u2011Augmented 10\u201350 ms\x00") == "Retrieval-Augmented 10\u201350 ms"
+
+
+def test_a_model_with_a_spent_quota_is_skipped_until_it_resets():
+    calls = []
+
+    class Model:
+        def __init__(self, name, wait=None):
+            self.name, self.wait = name, wait
+
+        def stream(self, prompt):
+            calls.append(self.name)
+            if self.wait:
+                raise ProviderError("limit", retryable=True, retry_after=self.wait, rate_limited=True)
+            yield "text"
+
+    model = LanguageModel([Model("large", 864), Model("small")])
+    prompt = Prompt(task="section", system="", user="")
+    for each in (model, model, model.impatient()):
+        assert each.stream(prompt, on_text=lambda _: None) == "text"
+    assert calls == ["large", "small", "small", "small"]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [(None, "a minute"), (20, "a minute"), (864, "about 15 minutes"), (7200, "about 2 hours")],
+)
+def test_wait_advice(seconds, expected):
+    assert expected in wait_advice(seconds)

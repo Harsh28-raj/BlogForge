@@ -177,7 +177,11 @@ def test_provider_selection():
     providers = build_providers(config(**everything))
     assert isinstance(providers.search, tavily.TavilyProvider)
     assert isinstance(providers.images, huggingface.HuggingFaceImageProvider)
-    assert len(providers.llm._providers) == 2
+    assert [model.name for model in providers.llm._providers] == [
+        "openai/gpt-oss-120b", "openai/gpt-oss-20b", "gemini-3.5-flash-lite"
+    ]  # fmt: skip
+    alone = build_providers(config(groq_api_key="k", groq_fallback_model=""))
+    assert [model.name for model in alone.llm._providers] == ["openai/gpt-oss-120b"]
     chosen = build_providers(config(**everything, image_provider="gemini"))
     assert isinstance(chosen.images, gemini.GeminiImageProvider)
     assert build_providers(config(**everything, image_provider="none")).images is None

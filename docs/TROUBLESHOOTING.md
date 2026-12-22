@@ -34,7 +34,7 @@ A CORS message can also hide a different problem. While a server is starting or 
 
 **It is slow.** The Groq free plan allows 8,000 tokens a minute, and the pipeline waits when it reaches that. Choose a short article, or upgrade the plan. Leave `WORKER_CONCURRENCY` low on a free plan.
 
-**"The language model is over its rate limit."** Usually the daily quota is spent. Groq's console shows when it resets. Lower `BLOGS_PER_DAY_GLOBAL` to stay inside it. Adding `GOOGLE_API_KEY` gives the pipeline a second model to fall back on.
+**"The language model is over its rate limit."** Usually the daily quota of both Groq models is spent, and the message says how long to wait. Refused requests appear to count towards it too. Groq's console shows when it resets. Lower `BLOGS_PER_DAY_GLOBAL` to stay inside it. Adding `GOOGLE_API_KEY` gives the pipeline another model to fall back on.
 
 **"The server restarted while this blog was being written."** A deploy, a crash or a host restart ended the run. Retry it. If it happens often, look for crashes or a lack of memory in the host's logs.
 

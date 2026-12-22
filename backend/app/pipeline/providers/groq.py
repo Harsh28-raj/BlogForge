@@ -12,7 +12,7 @@ from langchain_groq import ChatGroq
 from pydantic import BaseModel
 
 from app.pipeline.errors import ProviderError
-from app.pipeline.providers.base import Prompt, schema_instruction, strict_schema
+from app.pipeline.providers.base import Prompt, schema_instruction, strict_schema, wait_advice
 
 logger = logging.getLogger(__name__)
 
@@ -84,9 +84,10 @@ def translate(error: Exception) -> ProviderError:
         "groq error", extra={"error_type": type(error).__name__, "status": status, "detail": str(error)[:500]}
     )
     if isinstance(error, groq.RateLimitError):
+        delay = _retry_after(error)
         return ProviderError(
-            "The language model is over its rate limit. Wait a minute and retry.",
-            retryable=True, retry_after=_retry_after(error), rate_limited=True,
+            f"The language model is over its rate limit. {wait_advice(delay)}",
+            retryable=True, retry_after=delay, rate_limited=True,
         )  # fmt: skip
     if isinstance(error, groq.AuthenticationError | groq.PermissionDeniedError):
         return ProviderError("The language model rejected this server's credentials.")

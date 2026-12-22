@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     demo_delay: float = Field(0.04, ge=0, le=5)
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-120b"
+    groq_fallback_model: str = "openai/gpt-oss-20b"
     google_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_image_model: str = "gemini-3.1-flash-lite-image"

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import random
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
@@ -22,6 +24,20 @@ MAX_WAIT_WITH_FALLBACK = 5.0
 STRUCTURED_ATTEMPTS = 3
 # Seconds one call may spend waiting out rate limits before those waits count as failed attempts.
 RATE_LIMIT_PATIENCE = 600.0
+# A model that asks for a longer wait than this is skipped until then, if another one can answer.
+COOLDOWN_FROM = 30.0
+
+
+def wait_advice(seconds: float | None) -> str:
+    """Tell a reader when to retry. A spent daily quota needs far longer than a minute."""
+    if seconds is None or seconds <= 90:
+        return "Wait a minute and retry."
+    minutes = math.ceil(seconds / 60)
+    return (
+        f"Retry in about {minutes} minutes."
+        if minutes < 90
+        else f"Retry in about {round(minutes / 60)} hours."
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,8 +141,10 @@ class LanguageModel:
         max_wait: float = MAX_WAIT,
         base_delay: float = 1.0,
         patience: float = RATE_LIMIT_PATIENCE,
+        cooldowns: dict[str, float] | None = None,
     ) -> None:
         self._providers = list(providers)
+        self._cooldowns = {} if cooldowns is None else cooldowns  # model name -> monotonic time
         self._attempts = attempts
         self._max_wait = max_wait
         self._base_delay = base_delay
@@ -144,6 +162,7 @@ class LanguageModel:
             max_wait=min(10.0, self._max_wait),
             base_delay=self._base_delay,
             patience=0.0,
+            cooldowns=self._cooldowns,
         )
 
     def _each[T](
@@ -151,6 +170,8 @@ class LanguageModel:
     ) -> T:
         last = len(self._providers) - 1
         for index, provider in enumerate(self._providers):
+            if index < last and time.monotonic() < self._cooldowns.get(provider.name, 0.0):
+                continue
             options = {
                 "attempts": self._attempts if index == last else min(2, self._attempts),
                 "max_wait": self._max_wait if index == last else min(MAX_WAIT_WITH_FALLBACK, self._max_wait),
@@ -163,6 +184,8 @@ class LanguageModel:
             except ProviderError as error:
                 if index == last:
                     raise
+                if error.rate_limited and (error.retry_after or 0) > COOLDOWN_FROM:
+                    self._cooldowns[provider.name] = time.monotonic() + error.retry_after
                 logger.warning(
                     "falling back to the next model", extra={"model": provider.name, "reason": error.message}
                 )
