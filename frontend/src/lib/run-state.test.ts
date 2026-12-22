@@ -38,6 +38,28 @@ describe("reduceRun", () => {
     expect(state.hot[1]).toBeUndefined();
   });
 
+  it("clears streamed text when a section starts again after a failed attempt", () => {
+    const start: RunEvent = { type: "section", data: { task_id: 1, title: "Part 1", state: "writing", markdown: "", word_count: 0 } };
+    const state = play([
+      planned,
+      start,
+      { type: "section_delta", data: { task_id: 1, text: "half a sent" } },
+      start,
+      { type: "section_delta", data: { task_id: 1, text: "Fresh" } },
+    ]);
+    expect(state.blog.sections[0]!.markdown).toBe("Fresh");
+    expect(state.hot[1]!.map((chunk) => chunk.text)).toEqual(["Fresh"]);
+    expect(state.log.map((entry) => entry.text)).toEqual(["Plan ready with 2 sections", "Writing “Part 1”", "Starting “Part 1” again"]);
+  });
+
+  it("takes the latest route when research changes the mode", () => {
+    const state = play([
+      { type: "route", data: { mode: "hybrid", reason: "Mixed", queries: ["a"] } },
+      { type: "route", data: { mode: "closed_book", reason: "Search found nothing", queries: [] } },
+    ]);
+    expect(state.blog).toMatchObject({ mode: "closed_book", mode_reason: "Search found nothing", queries: [] });
+  });
+
   it("replaces everything on a snapshot, so a reconnect cannot duplicate text", () => {
     const partial = makeRunning({ sections: [{ ...planSections[0]!, state: "writing", markdown: "Hello" }] });
     const state = play([planned, { type: "section_delta", data: { task_id: 1, text: "Hello" } }, { type: "snapshot", data: partial }]);

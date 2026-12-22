@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/blogs";
 import { errorMessage } from "@/lib/api/client";
@@ -9,6 +9,9 @@ import type { StreamStatus } from "@/lib/run-stream";
 import { initRun, reduceRun } from "@/lib/run-state";
 import type { RunState } from "@/lib/run-state";
 import { toast } from "@/lib/toast";
+
+/** With no event for this long, a poll knows more than the stream does. */
+const SILENT_MS = 10_000;
 
 /**
  * One blog, live while it is being written. The query cache holds the saved blog; while a run is
@@ -30,6 +33,7 @@ export function useBlogRun(id: string) {
     refetchInterval: (q) => (q.state.data && isActive(q.state.data.status) ? 15_000 : false),
   });
   const active = !!query.data && isActive(query.data.status);
+  const catchUp = useRef<(blog: Blog) => void>(null);
 
   useEffect(() => {
     if (!active) return;
@@ -47,6 +51,14 @@ export function useBlogRun(id: string) {
       state = queue.reduce((current, event) => reduceRun(current, event, now), state);
       queue = [];
       setRun(state);
+    };
+
+    // When another server instance owns the run, the stream is silent between its first event and its
+    // last. The slow poll then keeps the page moving.
+    catchUp.current = (polled) => {
+      if (Date.now() - state.heard < SILENT_MS || !isActive(polled.status)) return;
+      queue.push({ type: "snapshot", data: polled });
+      frame ||= requestAnimationFrame(flush);
     };
 
     followRun(id, {
@@ -70,12 +82,17 @@ export function useBlogRun(id: string) {
     });
 
     return () => {
+      catchUp.current = null;
       controller.abort();
       cancelAnimationFrame(frame);
     };
     // `invalidate` is rebuilt each render but only closes over the workspace and client.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, id, workspace, client]);
+
+  useEffect(() => {
+    if (query.data) catchUp.current?.(query.data);
+  }, [query.data]);
 
   const live = active ? run : null;
   return {
@@ -84,6 +101,7 @@ export function useBlogRun(id: string) {
     blog: live && isActive(live.blog.status) ? live.blog : query.data,
     hot: live?.hot ?? {},
     log: run?.log ?? [],
+    heard: live?.heard ?? null,
     connection,
   };
 }

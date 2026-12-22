@@ -28,7 +28,7 @@ describe("landing", () => {
       http.get(url("/blogs/b1/events"), () => liveStream().response()),
     );
     const { user, router } = renderApp("/");
-    await user.click(screen.getByRole("button", { name: "Write blog" }));
+    await user.click(await screen.findByRole("button", { name: "Write blog" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a topic first.");
     await user.type(screen.getByLabelText("What should it write about?"), "  How clocks work  {Enter}");
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/blogs/b1"));
@@ -137,6 +137,34 @@ describe("blog screen", () => {
     await user.click(screen.getByRole("button", { name: "Write it again" }));
     expect(await screen.findByRole("button", { name: "Stop" })).toBeInTheDocument();
     expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("shows where a stopped run stopped, although that stage is waiting again", async () => {
+    const stopped = makeRunning({
+      status: "cancelled",
+      stage: "planning",
+      stages: makeRunning().stages.map((s, i) => ({ ...s, state: i < 2 ? "done" : "pending", started_at: null })),
+    });
+    server.use(http.get(url("/blogs/b1"), () => HttpResponse.json(stopped)));
+    renderApp("/app/blogs/b1");
+    const stages = await screen.findByRole("list", { name: "Stages" });
+    expect(within(stages).getByText("Planning").parentElement).toHaveTextContent("Planningstopped");
+    expect(within(stages).getByText("Writing").parentElement).toHaveTextContent("Writingwaiting");
+  });
+
+  it("puts a refused heading beside the section picker and leaves the source list out of it", async () => {
+    const markdown = "# Clocks\n\n## First\n\nOne.\n\n## Sources\n\n- [A](https://example.com)\n";
+    server.use(
+      http.get(url("/blogs/b1"), () => HttpResponse.json(makeBlog({ markdown }))),
+      http.post(url("/blogs/b1/refine"), () => apiError(422, "validation_error", "Check the fields.", { heading: "There is no section with this heading." })),
+    );
+    const { user } = renderApp("/app/blogs/b1");
+    await user.click(await screen.findByRole("button", { name: "Refine" }));
+    const section = screen.getByLabelText("Section");
+    expect(within(section).getAllByRole("option").map((o) => o.textContent)).toEqual(["First"]);
+    await user.click(screen.getByRole("button", { name: "Shorter" }));
+    await user.click(screen.getByRole("button", { name: "Rewrite section" }));
+    await waitFor(() => expect(section).toHaveAccessibleDescription("There is no section with this heading."));
   });
 
   it("saves edits with the keyboard and guards unsaved ones", async () => {

@@ -25,7 +25,11 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
   const client = useQueryClient();
   const key = useBlogKey(blog.id);
   const invalidate = useInvalidateBlogs();
-  const options = useMemo(() => sections(blog.markdown), [blog.markdown]);
+  // The list of sources is generated from the research, so there is nothing to rewrite in it.
+  const options = useMemo(() => {
+    const all = sections(blog.markdown);
+    return all.filter((s, i) => !(i === all.length - 1 && s.heading === "Sources"));
+  }, [blog.markdown]);
   const [id, setId] = useState(options[0]?.id ?? "");
   const [instruction, setInstruction] = useState("");
   const [empty, setEmpty] = useState(false);
@@ -52,7 +56,7 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
   useEffect(() => () => request.current?.abort(), []);
 
   const after = refine.data?.markdown;
-  const instructionError = refine.error instanceof ApiError ? refine.error.fields?.instruction : undefined;
+  const { instruction: instructionError, heading: headingError } = (refine.error instanceof ApiError && refine.error.fields) || {};
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -102,7 +106,7 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
         </>
       ) : (
         <form onSubmit={submit} noValidate className="space-y-6 overflow-y-auto p-5">
-          <Field label="Section">
+          <Field label="Section" error={headingError}>
             {(props) => (
               <select {...props} className={inputClass} value={id} disabled={refine.isPending} onChange={(event) => setId(event.target.value)}>
                 {options.map((section) => (
@@ -145,7 +149,7 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
               ))}
             </div>
           </div>
-          {refine.isError && !instructionError && (
+          {refine.isError && !instructionError && !headingError && (
             <p role="alert" className="font-medium text-danger">
               {errorMessage(refine.error)}
             </p>

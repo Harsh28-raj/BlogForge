@@ -23,7 +23,7 @@ import { Editor } from "./Editor";
 import { ExportMenu } from "./ExportMenu";
 import { RefineDialog } from "./RefineDialog";
 import { SidePanel } from "./SidePanel";
-import { Elapsed } from "./StageRail";
+import { Elapsed, Quiet } from "./StageRail";
 import { useBlogRun } from "./useBlogRun";
 
 export function BlogPage() {
@@ -34,7 +34,7 @@ export function BlogPage() {
 }
 
 function BlogScreen({ id }: { id: string }) {
-  const { query, blog, active, hot, log, connection } = useBlogRun(id);
+  const { query, blog, active, hot, log, heard, connection } = useBlogRun(id);
   const [params, setParams] = useSearchParams();
   const editing = params.get("edit") === "1" && blog?.status === "completed";
   const stage = blog && active ? currentStage(blog) : null;
@@ -95,6 +95,7 @@ function BlogScreen({ id }: { id: string }) {
           The live view lost its connection and is reconnecting. The run continues on the server.
         </p>
       )}
+      {active && connection === "live" && heard !== null && <Quiet since={heard} />}
       {(blog.status === "failed" || blog.status === "cancelled") && <Stopped blog={blog} />}
       {finished && (phase === "rest" || phase === "arrived") ? (
         <ArticleView blog={blog} arriving={phase === "arrived"} />

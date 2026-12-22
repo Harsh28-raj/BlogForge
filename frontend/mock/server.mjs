@@ -134,6 +134,7 @@ function assemble(blog, script) {
     const image = blog.images[script.images.findIndex((im) => im.after === i)];
     if (image?.state === "done") parts.push(`![${image.alt}](${image.url})\n*${image.caption}*`);
   });
+  if (blog.evidence.length) parts.push(`## Sources\n\n${blog.evidence.map((e) => `- [${e.title}](${e.url})`).join("\n")}`);
   return parts.join("\n\n") + "\n";
 }
 const planOf = (script) => ({
@@ -201,6 +202,7 @@ async function generate(blog) {
       const full = `## ${t.title}\n\n${script.bodies[i]}`;
       const tokens = full.match(/\s*\S+/g);
       section.state = "writing";
+      emit("section", { ...section });
       for (let at = 0; at < tokens.length;) {
         const size = 1 + ((at * 7 + i) % 4);
         const text = tokens.slice(at, at + size).join("");
@@ -249,6 +251,9 @@ async function generate(blog) {
     blog.duration_ms = Date.now() - started;
     const cancelled = run.stop;
     run.stop = true;
+    // `stage` keeps where the run stopped; the stage itself goes back to waiting.
+    const open = blog.stages.find((s) => s.state === "active");
+    if (open) Object.assign(open, { state: "pending", started_at: null });
     if (cancelled) {
       blog.status = "cancelled";
       emit("cancelled", {});
@@ -335,8 +340,8 @@ function seed(ws) {
     cover_url: null,
     stages: STAGES.map((stage, i) => ({
       stage,
-      state: i === 0 ? "done" : i === 1 ? "active" : "pending",
-      started_at: i < 2 ? now() : null,
+      state: i === 0 ? "done" : "pending",
+      started_at: i < 1 ? now() : null,
       finished_at: i === 0 ? now() : null,
     })),
     error: { code: "provider_error", message: "The search service did not answer. Wait a minute, then write it again." },
@@ -500,7 +505,7 @@ async function handle(req, res) {
     const { heading, instruction } = await body(req);
     if (!instruction?.trim()) throw new HttpError(422, "validation_error", "Check the highlighted fields.", { instruction: "Say what should change." });
     const start = blog.markdown.indexOf(`## ${heading}`);
-    if (start === -1) throw new HttpError(404, "not_found", "There is no section with that heading.");
+    if (start === -1) throw new HttpError(422, "validation_error", "Check the highlighted fields.", { heading: "There is no section with this heading." });
     await sleep(1300);
     return json(200, {
       markdown: `## ${heading}\n\nThis is the rewritten section. It says the same thing in fewer words, as the instruction asked.\n\n- The main point comes first.\n- One example follows it.`,

@@ -17,6 +17,8 @@ export interface RunState {
   /** Recently arrived text per section. It is the tail of that section's markdown. */
   hot: Record<number, HotChunk[]>;
   log: LogEntry[];
+  /** When the server last said anything. Long silences are normal on a rate-limited model. */
+  heard: number;
 }
 
 const CHUNK_MS = 140;
@@ -24,7 +26,7 @@ const MAX_CHUNKS = 10;
 const MAX_LOG = 200;
 let sequence = 0;
 
-export const initRun = (blog: Blog): RunState => ({ blog, hot: {}, log: [] });
+export const initRun = (blog: Blog, at = Date.now()): RunState => ({ blog, hot: {}, log: [], heard: at });
 
 /** Pure: returns the same object when nothing changed, and keeps untouched sections identical for memo. */
 export function reduceRun(state: RunState, event: RunEvent, at = Date.now()): RunState {
@@ -32,12 +34,13 @@ export function reduceRun(state: RunState, event: RunEvent, at = Date.now()): Ru
   const note = (text: string, next: Partial<RunState>): RunState => ({
     ...state,
     ...next,
+    heard: at,
     log: [...state.log, { id: ++sequence, at, text }].slice(-MAX_LOG),
   });
 
   switch (event.type) {
     case "snapshot":
-      return { blog: event.data, hot: {}, log: state.log.length ? state.log : [{ id: ++sequence, at, text: "Connected to the run" }] };
+      return { blog: event.data, hot: {}, heard: at, log: state.log.length ? state.log : [{ id: ++sequence, at, text: "Connected to the run" }] };
 
     case "stage": {
       const { stage, state: stageState } = event.data;
@@ -85,7 +88,7 @@ export function reduceRun(state: RunState, event: RunEvent, at = Date.now()): Ru
         last && at - last.at < CHUNK_MS
           ? [...chunks.slice(0, -1), { ...last, text: last.text + text }]
           : [...chunks, { id: ++sequence, text, at }].slice(-MAX_CHUNKS);
-      const next = { ...state, blog: { ...blog, sections }, hot: { ...state.hot, [task_id]: nextChunks } };
+      const next = { ...state, heard: at, blog: { ...blog, sections }, hot: { ...state.hot, [task_id]: nextChunks } };
       return section.state === "pending"
         ? { ...next, log: [...state.log, { id: ++sequence, at, text: `Writing “${section.title}”` }].slice(-MAX_LOG) }
         : next;
@@ -100,7 +103,10 @@ export function reduceRun(state: RunState, event: RunEvent, at = Date.now()): Ru
       const hot = { ...state.hot };
       delete hot[section.task_id];
       const next = { blog: { ...blog, sections }, hot };
-      return section.state === "done" ? note(`Finished “${section.title}”, ${section.word_count} words`, next) : { ...state, ...next };
+      if (section.state === "done") return note(`Finished “${section.title}”, ${section.word_count} words`, next);
+      // Writing with no text yet is a start, or a restart after an attempt that went wrong.
+      const restarted = !!blog.sections.find((s) => s.task_id === section.task_id)?.markdown;
+      return section.state === "writing" ? note(restarted ? `Starting “${section.title}” again` : `Writing “${section.title}”`, next) : { ...state, ...next, heard: at };
     }
 
     case "image": {

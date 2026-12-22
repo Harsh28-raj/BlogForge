@@ -53,7 +53,7 @@ export function CastingView({ blog, hot, log, running, unlocked }: CastingProps)
   return (
     <div className="grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-[11.5rem_minmax(0,1fr)] xl:grid-cols-[11.5rem_minmax(0,1fr)_19rem]">
       <div className="lg:pt-1">
-        <StageRail stages={blog.stages} running={running} />
+        <StageRail stages={blog.stages} running={running} at={stage} />
       </div>
 
       <div className="min-w-0">
