@@ -130,7 +130,7 @@ try {
     if ($runBackend) {
         Write-Step 'API:     http://localhost:8000/api/v1/health   (reference: http://localhost:8000/docs)'
         $processes += Start-Process -FilePath $venvPython -WorkingDirectory $backend -NoNewWindow -PassThru `
-            -ArgumentList '-m', 'uvicorn', 'app.main:app', '--reload', '--reload-dir', 'app', '--port', '8000'
+            -ArgumentList '-m', 'uvicorn', 'app.main:app', '--reload', '--reload-dir', 'app', '--port', '8000', '--no-proxy-headers'
     }
     if ($runFrontend) {
         Write-Step 'Web app: http://localhost:5173'

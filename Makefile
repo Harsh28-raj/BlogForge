@@ -27,7 +27,7 @@ dev: ## Start the API (8000) and the web app (5173)
 	@$(MAKE) -j2 dev-backend dev-frontend
 
 dev-backend: ## Start only the API
-	cd backend && $(PY) -m uvicorn app.main:app --reload --reload-dir app --port 8000
+	cd backend && $(PY) -m uvicorn app.main:app --reload --reload-dir app --port 8000 --no-proxy-headers
 
 dev-frontend: ## Start only the web app
 	cd frontend && npm run dev -- --port 5173 --strictPort
