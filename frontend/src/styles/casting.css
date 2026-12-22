@@ -27,7 +27,7 @@
 .slug-small::before {
   background: none;
 }
-/* The glow never changes size, only opacity, so pulsing it does not repaint text. */
+/* The glow holds still while the metal is hot. A pulse this large would redraw the screen on every frame. */
 .slug::after {
   content: "";
   position: absolute;
@@ -68,8 +68,11 @@
     inset 0 -2px 0 color-mix(in srgb, var(--molten) 72%, black);
 }
 
+/* Ink changes in one step, when the metal behind it is as far from the old colour as from the new. A fade
+   between the two inks would pass through the colour of the metal. */
 .slug[data-heat="hot"] {
   color: var(--molten-ink);
+  transition: color 0s linear calc(var(--t-pour) * 0.4);
 }
 .slug[data-heat="hot"] > .slug-heat {
   clip-path: inset(0);
@@ -81,8 +84,7 @@
   animation: shimmer 2.6s linear infinite;
 }
 .slug[data-heat="hot"]::after {
-  opacity: 0.5;
-  animation: glow 1.7s ease-in-out infinite alternate;
+  opacity: 0.45;
 }
 @keyframes shimmer {
   from {
@@ -92,17 +94,9 @@
     transform: translateX(42%);
   }
 }
-@keyframes glow {
-  from {
-    opacity: 0.22;
-  }
-  to {
-    opacity: 0.6;
-  }
-}
 .slug[data-heat="cool"] {
   background-color: var(--sheet);
-  transition: color calc(var(--t-cool) * 0.5) ease-out;
+  transition: color 0s linear calc(var(--t-cool) * 0.2);
 }
 .slug[data-heat="cool"] > .slug-heat {
   clip-path: inset(0);
@@ -115,9 +109,9 @@
 .slug[data-heat="dead"]::before {
   opacity: 0.5;
 }
-/* Labels that turn grey or green once set wait until the metal behind them has cooled. */
+/* Grey and green labels are not readable on hot metal, so they appear once it has cooled. */
 .slug[data-heat="cool"] .cools {
-  transition: color 300ms ease-out calc(var(--t-cool) * 0.5);
+  animation: set-text 300ms ease-out calc(var(--t-cool) * 0.45) both;
 }
 
 /* The page-shaped frame. Its four bars are real elements so that it can come apart at the end. */

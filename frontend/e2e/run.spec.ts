@@ -6,8 +6,11 @@ const TOPIC = "How vector clocks order events across servers";
 test("a topic becomes an article that can be edited, refined and exported", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("What should it write about?").fill(TOPIC);
-  await page.getByRole("button", { name: "Write blog" }).click();
+  const created: string[] = [];
+  page.on("request", (request) => request.method() === "POST" && created.push(request.url()));
+  await page.getByRole("button", { name: "Write blog" }).dblclick();
   await expect(page).toHaveURL(/\/app\/blogs\//);
+  expect(created).toHaveLength(1);
 
   // No more sections are hot at once than the server writes at once.
   const writing = page.getByRole("article", { name: /\. Writing$/ });

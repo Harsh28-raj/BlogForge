@@ -1,19 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as m from "motion/react-m";
-import { Dialog } from "@/components/ui/Dialog";
 import { Sparks } from "@/components/ui/Sparks";
 import { resolveAsset } from "@/lib/api/client";
 import type { Blog, BlogImage, Section } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { plural } from "@/lib/format";
 import { MODE_LABEL, STAGE_DOING } from "@/lib/labels";
-import { splitTitle } from "@/lib/markdown";
 import { currentStage } from "@/lib/run-state";
 import type { HotChunk, LogEntry } from "@/lib/run-state";
 import { SPRING } from "@/lib/motion";
 import type { SparkField } from "@/lib/sparks";
 import { CARRY, imageName } from "@/lib/view-transition";
-import { Markdown } from "./Markdown";
 import { SourceList } from "./Sources";
 import { Slug } from "./Slug";
 import { StageRail } from "./StageRail";
@@ -25,12 +22,11 @@ interface CastingProps {
   running: boolean;
   /** The run is finished and the frame is opening to let the article out. */
   unlocked: boolean;
+  onRead: (section: Section) => void;
 }
 
 /** The page under construction: every section is a slug of metal that heats, cools and locks on its own. */
-export function CastingView({ blog, hot, log, running, unlocked }: CastingProps) {
-  const [reading, setReading] = useState<Section | null>(null);
-  const read = useCallback((section: Section) => setReading(section), []);
+export function CastingView({ blog, hot, log, running, unlocked, onRead }: CastingProps) {
   const stage = currentStage(blog);
   const tasks = new Map(blog.plan?.tasks.map((task) => [task.id, task]));
   const sparks = useRef<SparkField | null>(null);
@@ -64,8 +60,11 @@ export function CastingView({ blog, hot, log, running, unlocked }: CastingProps)
           <div className="forme-sheet p-3 md:p-6" style={{ viewTransitionName: CARRY.sheet }}>
           <div className="slug px-5 pt-3 pb-4" data-heat={planned || !running ? "cool" : "hot"} style={{ viewTransitionName: CARRY.title }}>
             <span aria-hidden className="slug-heat" />
-            <h1 key={title} className={cx(!atOpen.planned && title !== blog.topic && "set-text", "line-clamp-4 font-display leading-[1.12] font-semibold", title.length > 90 ? "text-2xl" : "text-[1.75rem] md:text-4xl")}>
-              {title}
+            <h1 className={cx("line-clamp-4 font-display leading-[1.12] font-semibold", title.length > 90 ? "text-2xl" : "text-[1.75rem] md:text-4xl")}>
+              {/* The heading itself stays, so focus on it survives the new title. */}
+              <span key={title} className={cx(!atOpen.planned && title !== blog.topic && "set-text")}>
+                {title}
+              </span>
             </h1>
           </div>
 
@@ -84,7 +83,7 @@ export function CastingView({ blog, hot, log, running, unlocked }: CastingProps)
                       index={i * half + row}
                       drop={!atOpen.planned}
                       leaving={unlocked}
-                      onRead={read}
+                      onRead={onRead}
                       onSet={strike}
                     />
                   ))}
@@ -94,7 +93,7 @@ export function CastingView({ blog, hot, log, running, unlocked }: CastingProps)
           ) : (
             <div className="relative mt-4 grid grid-cols-1 gap-3 md:min-h-[32rem] md:grid-cols-2 md:gap-4">
               {[0, 1, 2, 3, 4, 5].map((i) => (
-                <div key={i} aria-hidden className={cx("slug min-h-20 opacity-45", i > 2 && "max-md:hidden")} />
+                <div key={i} aria-hidden className="slug min-h-46 opacity-45 md:min-h-36" />
               ))}
               <p className="absolute inset-x-0 top-1/2 mx-auto w-fit max-w-[90%] -translate-y-1/2 bg-sheet px-5 py-3 text-center font-medium">
                 {running ? `${stage ? STAGE_DOING[stage] : "Waiting for a free writer"}. Sections appear here once they are planned.` : "The run stopped before any section was planned."}
@@ -144,16 +143,9 @@ export function CastingView({ blog, hot, log, running, unlocked }: CastingProps)
         )}
         {log.length > 0 && <ActivityLog log={log} />}
       </aside>
-
-      <Dialog open={!!reading} onClose={() => setReading(null)} title={reading?.title ?? "Section"} className="max-w-3xl">
-        <div className="overflow-y-auto p-5 md:p-8">{reading && <Markdown>{withoutHeading(reading.markdown)}</Markdown>}</div>
-      </Dialog>
     </div>
   );
 }
-
-/** The dialog already shows the title. */
-const withoutHeading = (markdown: string) => splitTitle(markdown.replace(/^\s*##\s/, "# ")).body;
 
 function ActivityLog({ log }: { log: LogEntry[] }) {
   return (

@@ -7,6 +7,7 @@ import { DemoTag } from "@/components/ui/Status";
 import { useConfig } from "@/lib/api/queries";
 import { cx } from "@/lib/cx";
 import { ServerNotice } from "./ServerNotice";
+import { SkipLink } from "./SkipLink";
 import { ThemeToggle } from "./ThemeToggle";
 import { Wordmark } from "./Wordmark";
 
@@ -38,21 +39,16 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <a
-        href="#main"
-        className="sr-only z-50 rounded-control bg-ink px-4 py-3 font-semibold text-sheet focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-      >
-        Skip to content
-      </a>
+      <SkipLink />
       <header className="no-print border-b border-line bg-bg">
-        <div className="flex h-16 items-center gap-2 px-4 md:px-8">
+        <div className="flex min-h-16 flex-wrap items-center gap-2 px-4 md:px-8">
           <Wordmark />
           {config?.demo_mode && (
-            <span className="ml-2 max-sm:hidden">
+            <span className="ml-2 md:max-lg:hidden max-sm:hidden">
               <DemoTag label="Demo mode" />
             </span>
           )}
-          <nav aria-label="Main" className="ml-2 hidden h-full gap-1 md:flex lg:ml-6">
+          <nav aria-label="Main" className="ml-2 hidden min-h-16 gap-1 self-stretch md:flex lg:ml-6">
             {NAV.filter((item) => !item.mobileOnly).map(({ to, label, end }) => (
               <NavLink
                 key={to}
@@ -94,7 +90,7 @@ export function AppShell() {
       </main>
       <nav
         aria-label="Main"
-        className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="stay-nav no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-sheet pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {NAV.map(({ to, label, icon: Icon, end }) => (
           <NavLink

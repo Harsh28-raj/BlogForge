@@ -356,6 +356,31 @@ describe("blog screen", () => {
     expect(screen.getByRole("checkbox", { name: "Draw images for the article" })).not.toBeChecked();
   });
 
+  it("leaves a section open for reading when the run finishes, and then goes to the article", async () => {
+    const stream = liveStream();
+    server.use(
+      http.get(url("/blogs/b1"), () => HttpResponse.json(makeRunning({ plan, sections: [{ ...planSections[0]!, state: "done", markdown: "## Part 1\n\nSaved text.", word_count: 2 }, planSections[1]!] }))),
+      http.get(url("/blogs/b1/events"), () => stream.response()),
+    );
+    const { client, user } = renderApp("/app/blogs/b1");
+    await user.click((await screen.findAllByRole("button", { name: /^Read / }))[0]!);
+    const dialog = await screen.findByRole("dialog");
+    act(() => void client.setQueriesData({ predicate: ({ queryKey }) => queryKey.includes("detail") }, makeBlog()));
+    expect(await screen.findByRole("button", { name: "Edit", hidden: true })).toBeInTheDocument();
+    expect(dialog).toHaveAttribute("open");
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+  });
+
+  it("moves focus along when editing starts and ends", async () => {
+    server.use(http.get(url("/blogs/b1"), () => HttpResponse.json(makeBlog())));
+    const { user } = renderApp("/app/blogs/b1");
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Editing" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("button", { name: "Edit" })).toHaveFocus();
+  });
+
   it("never renders raw HTML or unsafe links from an article", async () => {
     const markdown = '# T\n\n<img src=x onerror="alert(1)">\n\n[bad](javascript:alert(1)) [good](https://example.com)\n\n![Pic](/api/v1/images/i1)\n*Caption*\n';
     server.use(http.get(url("/blogs/b1"), () => HttpResponse.json(makeBlog({ markdown }))));

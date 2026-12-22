@@ -21,15 +21,19 @@ export function ServerNotice() {
 
   const waking = waiting && (slow || failureCount > 0);
   return (
-    <div role="status" className="no-print">
+    <div
+      role="status"
+      // Over the page, not in it: it comes and goes by itself and must not move what someone is reading.
+      className="no-print fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 z-40 max-w-[calc(100vw-1.5rem)] md:bottom-6 md:left-6 md:max-w-lg"
+    >
       {waking && (
-        <p className="flex items-center gap-3 border-b border-line bg-sheet px-4 py-3 text-[0.9375rem] md:px-8">
+        <p className="flex items-center gap-3 rounded-control border border-line bg-sheet px-4 py-3 text-[0.9375rem] shadow-(--shadow)">
           <LoaderCircle aria-hidden className="size-5 shrink-0 animate-spin" />
           <span>The server is waking up. On free hosting this can take up to a minute after a quiet spell. This page will continue by itself.</span>
         </p>
       )}
       {isError && !isFetching && (
-        <div className="flex flex-wrap items-center gap-3 border-b border-danger bg-sheet px-4 py-2 text-[0.9375rem] md:px-8">
+        <div className="flex flex-wrap items-center gap-3 rounded-control border border-danger bg-sheet px-4 py-3 text-[0.9375rem] shadow-(--shadow)">
           <ServerOff aria-hidden className="size-5 shrink-0 text-danger" />
           <span className="flex-1 basis-60">
             No answer from the server at <span className="break-all">{API_ORIGIN}</span>. Check that it is running and allows this site.

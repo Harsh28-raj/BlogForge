@@ -34,6 +34,20 @@
   z-index: 2;
 }
 
+/* Fixed parts of the app stay on top of whatever travels. A theme change has to pass over them as well. */
+:root:not([data-transition="theme"]) .stay-nav {
+  view-transition-name: app-nav;
+}
+:root:not([data-transition="theme"]) .stay-toasts {
+  view-transition-name: toasts;
+}
+::view-transition-group(app-nav) {
+  z-index: 3;
+}
+::view-transition-group(toasts) {
+  z-index: 4;
+}
+
 /* What leaves goes first, so two titles or two pages are never readable on top of each other. */
 ::view-transition-old(blog-title),
 ::view-transition-old(blog-sheet) {
@@ -53,6 +67,14 @@
 }
 :root[data-transition="become"]::view-transition-new(root) {
   animation: page-in calc(var(--t-become) * 0.6) ease-out both;
+}
+/* As everywhere, the old title and page are gone before the new ones can be read. */
+:root[data-transition="become"]::view-transition-old(blog-title),
+:root[data-transition="become"]::view-transition-old(blog-sheet) {
+  animation-duration: var(--t-exit);
+}
+:root[data-transition="become"]::view-transition-new(blog-title) {
+  animation-delay: calc(var(--t-exit) * 0.6);
 }
 /* The masthead is pulled in after the title has passed. */
 :root[data-transition="become"]::view-transition-new(blog-cover) {

@@ -63,7 +63,7 @@
     border-radius: 2px;
   }
   /* Route changes move focus here for screen readers; it is not a control. */
-  h1:focus,
+  [tabindex="-1"]:is(h1, h2):focus,
   main:focus {
     outline: none;
   }

@@ -74,7 +74,7 @@ export function SampleArticle() {
  * it has lines, one block after the other. Text stays in the document the whole time.
  */
 function useSetting(page: RefObject<HTMLElement | null>) {
-  const seen = useInView(page, { once: true, amount: 0.25 });
+  const seen = useInView(page, { once: true, amount: 0.1 });
   useLayoutEffect(() => {
     const blocks = page.current?.querySelectorAll<HTMLElement>(":scope > h3, .article > *") ?? [];
     let before = 0;

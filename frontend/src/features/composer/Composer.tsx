@@ -42,6 +42,9 @@ export function Composer() {
   const [showMore, setShowMore] = useState(() => ADVANCED.some((key) => params.has(key)));
   const [values, setValues] = useState<Values>(() => valuesFrom(params));
 
+  // The new blog takes a moment to open. Until then a second press must not start a second run.
+  const starting = create.isPending || create.isSuccess;
+
   const serverFields = create.error instanceof ApiError ? (create.error.fields as Errors | null) : null;
   const errors: Errors = { ...serverFields, ...(submitted ? validate(values) : null) };
 
@@ -58,6 +61,7 @@ export function Composer() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (starting) return;
     setSubmitted(true);
     const found = validate(values);
     if (Object.keys(found).length) {
@@ -92,7 +96,7 @@ export function Composer() {
                 {...props}
                 rows={3}
                 value={values.topic}
-                style={create.isPending || create.isSuccess ? { viewTransitionName: CARRY.title } : undefined}
+                style={starting ? { viewTransitionName: CARRY.title } : undefined}
                 className={cx(inputClass, "resize-y text-lg leading-snug")}
                 onChange={(event) => set("topic", event.target.value)}
               />
@@ -204,8 +208,8 @@ export function Composer() {
           )}
 
           <div className="mt-7 flex flex-wrap items-center gap-4">
-            <Button type="submit" variant="primary" busy={create.isPending} className="px-7 max-sm:w-full">
-              {create.isPending ? "Starting" : "Write blog"}
+            <Button type="submit" variant="primary" busy={starting} className="px-7 max-sm:w-full">
+              {starting ? "Starting" : "Write blog"}
             </Button>
             {config?.demo_mode && <p className="basis-60 text-[0.9375rem] text-lead sm:flex-1">This server is in demo mode, so the article will be sample output.</p>}
           </div>

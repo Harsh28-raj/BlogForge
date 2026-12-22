@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Outlet, ScrollRestoration, useLocation } from "react-router";
+import { focusStart } from "@/lib/focus";
 
 /** Moves focus to the new page's heading after navigation, so keyboard and screen reader users start there. */
 export function RootLayout() {
@@ -10,10 +11,7 @@ export function RootLayout() {
       first.current = false;
       return;
     }
-    const target = document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("main");
-    if (!target || target.contains(document.activeElement)) return;
-    target.tabIndex = -1;
-    target.focus({ preventScroll: true });
+    if (!document.querySelector("main h1")?.contains(document.activeElement)) focusStart();
   }, [pathname]);
   return (
     <>

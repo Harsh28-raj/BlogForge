@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { cx } from "@/lib/cx";
+import { focusStart } from "@/lib/focus";
 import { Button } from "./Button";
 
 interface DialogProps {
@@ -36,6 +37,8 @@ export function Dialog({ open, onClose, title, hideTitle, side = "center", class
     return () => {
       dialog.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+      // The page moved on while the dialog was open.
+      else focusStart();
     };
   }, [open]);
 

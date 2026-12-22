@@ -8,9 +8,11 @@ import { DemoTag, ErrorState, Skeleton, StatusBadge } from "@/components/ui/Stat
 import { api } from "@/lib/api/blogs";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { useBlogKey, useCachedSummary, useDeleteBlog, useFavorite, useFreshBlog, useInvalidateBlogs } from "@/lib/api/queries";
-import type { Blog, BlogSummary } from "@/lib/api/types";
+import type { Blog, BlogSummary, Section } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
+import { useKeepFocus } from "@/lib/focus";
 import { STAGE_DOING } from "@/lib/labels";
+import { splitTitle } from "@/lib/markdown";
 import { DUR } from "@/lib/motion";
 import { usePageTitle } from "@/lib/page";
 import { currentStage } from "@/lib/run-state";
@@ -22,6 +24,7 @@ import { CastingView } from "./CastingView";
 import { copyText } from "./copy";
 import { Editor } from "./Editor";
 import { ExportMenu } from "./ExportMenu";
+import { Markdown } from "./Markdown";
 import { RefineDialog } from "./RefineDialog";
 import { SidePanel } from "./SidePanel";
 import { Elapsed, Quiet } from "./StageRail";
@@ -41,6 +44,17 @@ function BlogScreen({ id }: { id: string }) {
   const editing = params.get("edit") === "1" && blog?.status === "completed";
   const stage = blog && active ? currentStage(blog) : null;
   const phase = useCompletion(active, blog?.status === "completed");
+  const finished = blog?.status === "completed";
+  const settled = phase === "rest" || phase === "arrived";
+  const stopped = blog?.status === "failed" || blog?.status === "cancelled";
+  // Held here so that it outlives the casting view: a run may finish while someone is still reading a section.
+  const [reading, setReading] = useState<Section | null>(null);
+  const [wasEditing, setWasEditing] = useState(editing);
+  if (editing && !wasEditing) setWasEditing(true);
+  useKeepFocus(
+    !blog ? "loading" : editing ? "editing" : finished && settled ? "article" : stopped ? "stopped" : "casting",
+    editing ? undefined : stopped ? "#stopped" : finished && wasEditing ? "[data-edit]" : undefined,
+  );
   usePageTitle(blog && (active ? `Writing: ${blog.title || blog.topic}` : blog.title || blog.topic));
 
   // A blog deleted elsewhere is gone, whatever the cache remembers. Unsaved text in the editor is kept in reach.
@@ -79,11 +93,9 @@ function BlogScreen({ id }: { id: string }) {
       </div>
     );
 
-  const finished = blog.status === "completed";
-  const settled = phase === "rest" || phase === "arrived";
   return (
     <div className="print-plain px-4 md:px-8">
-      <Toolbar blog={blog} active={active} stamped={phase !== "rest"} onEdit={() => edit(true)} />
+      <Toolbar blog={blog} active={active} stamped={phase !== "rest"} opening={finished && !settled} onEdit={() => edit(true)} />
       {/* The one live region of a run: stages only, never the text being written. */}
       <p role="status" className="sr-only">
         {active && (stage ? STAGE_DOING[stage] : "Waiting to start")}
@@ -94,7 +106,7 @@ function BlogScreen({ id }: { id: string }) {
         </p>
       )}
       {active && connection === "live" && heard !== null && <Quiet since={heard} />}
-      {(blog.status === "failed" || blog.status === "cancelled") && <Stopped blog={blog} />}
+      {stopped && <Stopped blog={blog} />}
       {/* While the last slug cools the article is already laid out, unseen, so the change itself is instant. */}
       {finished && (
         <Activity mode={settled ? "visible" : "hidden"}>
@@ -102,11 +114,17 @@ function BlogScreen({ id }: { id: string }) {
         </Activity>
       )}
       {!(finished && settled) && (
-        <CastingView blog={blog} hot={hot} log={log} running={active} unlocked={phase === "unlocking"} />
+        <CastingView blog={blog} hot={hot} log={log} running={active} unlocked={phase === "unlocking"} onRead={setReading} />
       )}
+      <Dialog open={!!reading} onClose={() => setReading(null)} title={reading?.title ?? "Section"} className="max-w-3xl">
+        <div className="overflow-y-auto p-5 md:p-8">{reading && <Markdown>{withoutHeading(reading.markdown)}</Markdown>}</div>
+      </Dialog>
     </div>
   );
 }
+
+/** The dialog already shows the title. */
+const withoutHeading = (markdown: string) => splitTitle(markdown.replace(/^\s*##\s/, "# ")).body;
 
 /** From the library the title and cover are already known, so they can take their place while the text loads. */
 function Loading({ summary }: { summary: BlogSummary | undefined }) {
@@ -143,7 +161,8 @@ function useCompletion(active: boolean, finished: boolean): Phase {
 
   useEffect(() => {
     if (!finished || !watched) return;
-    if (!canTransition()) {
+    // An open dialog is what the person is looking at. Behind it the article just takes its place.
+    if (!canTransition() || document.querySelector("dialog[open]")) {
       const timer = setTimeout(() => setPhase("arrived"));
       return () => clearTimeout(timer);
     }
@@ -162,7 +181,7 @@ function useCompletion(active: boolean, finished: boolean): Phase {
   return phase;
 }
 
-function Toolbar({ blog, active, stamped, onEdit }: { blog: Blog; active: boolean; stamped: boolean; onEdit: () => void }) {
+function Toolbar({ blog, active, stamped, opening, onEdit }: { blog: Blog; active: boolean; stamped: boolean; opening: boolean; onEdit: () => void }) {
   const client = useQueryClient();
   const key = useBlogKey(blog.id);
   const navigate = useNavigate();
@@ -195,18 +214,19 @@ function Toolbar({ blog, active, stamped, onEdit }: { blog: Blog; active: boolea
           <StatusBadge status={blog.status} />
         </span>
         {blog.demo && <DemoTag />}
-        {active && (
-          <p className="text-[0.9375rem] max-sm:basis-full">
-            {stage ? STAGE_DOING[stage] : "Waiting for a free writer"}
-            {startedAt && (
-              <span className="ml-3 text-lead">
-                <Elapsed since={startedAt} />
-              </span>
-            )}
-          </p>
-        )}
       </div>
-      <div className="ml-auto flex items-center gap-2 max-sm:order-last max-sm:ml-0 max-sm:w-full max-sm:empty:hidden max-sm:[&_button]:px-3 max-sm:[&_svg]:hidden">
+      {/* Below lg this is a row of its own with a fixed height: stage names differ in length and must not move the page. */}
+      {(active || opening) && (
+        <p className="flex min-w-0 gap-3 text-[0.9375rem] max-lg:order-last max-lg:h-6 max-lg:w-full">
+          <span className="truncate">{opening ? "Opening the article" : stage ? STAGE_DOING[stage] : "Waiting for a free writer"}</span>
+          {active && startedAt && (
+            <span className="shrink-0 text-lead">
+              <Elapsed since={startedAt} />
+            </span>
+          )}
+        </p>
+      )}
+      <div className="ml-auto flex items-center gap-2 max-sm:order-last max-sm:ml-0 max-sm:w-full max-sm:empty:hidden max-lg:[&_button]:px-3 max-lg:[&_svg]:hidden">
         {active && (
           <Button onClick={() => setDialog("stop")} busy={stop.isPending}>
             <Square aria-hidden className="size-4" />
@@ -215,7 +235,7 @@ function Toolbar({ blog, active, stamped, onEdit }: { blog: Blog; active: boolea
         )}
         {finished && (
           <>
-            <Button onClick={onEdit}>
+            <Button data-edit onClick={onEdit}>
               <PenLine aria-hidden className="size-4" />
               Edit
             </Button>
@@ -303,7 +323,7 @@ function Stopped({ blog }: { blog: Blog }) {
 
   return (
     <section aria-label={failed ? "Run failed" : "Run stopped"} className={cx("mb-6 border-l-4 bg-sheet p-5", failed ? "border-danger" : "border-control")}>
-      <h2 className="text-lg font-semibold">{failed ? "This run did not finish" : "You stopped this run"}</h2>
+      <h2 id="stopped" className="text-lg font-semibold">{failed ? "This run did not finish" : "You stopped this run"}</h2>
       <p className="mt-1 max-w-[65ch] text-lead">
         {failed && `${blog.error?.message ?? "The server did not say why."} `}
         {written.length > 0

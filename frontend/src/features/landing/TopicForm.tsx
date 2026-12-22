@@ -14,11 +14,14 @@ export function TopicForm() {
   const [topic, setTopic] = useState("");
   const [touched, setTouched] = useState(false);
   const create = useCreateBlog();
+  // The new blog takes a moment to open. Until then a second press must not start a second run.
+  const starting = create.isPending || create.isSuccess;
   const serverError = create.error && ((create.error instanceof ApiError && create.error.fields?.topic) || errorMessage(create.error));
   const error = (touched && topicError(topic)) || serverError || undefined;
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (starting) return;
     setTouched(true);
     if (topicError(topic)) {
       document.getElementById(id)?.focus();
@@ -36,7 +39,7 @@ export function TopicForm() {
       <div className="mt-2 rounded-control border border-control bg-sheet p-1.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ink">
         <textarea
           id={id}
-          style={create.isPending || create.isSuccess ? { viewTransitionName: CARRY.title } : undefined}
+          style={starting ? { viewTransitionName: CARRY.title } : undefined}
           rows={2}
           value={topic}
           aria-invalid={error ? true : undefined}
@@ -61,8 +64,8 @@ export function TopicForm() {
           >
             More options
           </Link>
-          <Button type="submit" variant="primary" busy={create.isPending} className="px-6">
-            {create.isPending ? "Starting" : "Write blog"}
+          <Button type="submit" variant="primary" busy={starting} className="px-6">
+            {starting ? "Starting" : "Write blog"}
           </Button>
         </div>
       </div>

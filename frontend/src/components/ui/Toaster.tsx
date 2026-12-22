@@ -13,7 +13,7 @@ export function Toaster() {
   return (
     <div
       role="status"
-      className="no-print pointer-events-none fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-2 md:right-6 md:bottom-6 md:left-auto"
+      className="stay-toasts no-print pointer-events-none fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-end gap-2 md:right-6 md:bottom-6 md:left-auto"
     >
       <AnimatePresence mode="popLayout">
         {toasts.map(({ id, tone, message }) => {

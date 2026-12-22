@@ -1,6 +1,7 @@
 import "@/styles/landing.css";
 import { ButtonLink } from "@/components/ui/Button";
 import { ServerNotice } from "@/components/layout/ServerNotice";
+import { SkipLink } from "@/components/layout/SkipLink";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Wordmark } from "@/components/layout/Wordmark";
 import { usePageTitle } from "@/lib/page";
@@ -22,7 +23,8 @@ export function Landing() {
   usePageTitle("Turn a topic into a researched article");
   return (
     <>
-      <header className="flex h-16 items-center justify-between px-4 md:px-10">
+      <SkipLink />
+      <header className="flex min-h-16 flex-wrap items-center justify-between px-4 md:px-10">
         <Wordmark />
         <nav aria-label="Main" className="flex items-center gap-1">
           <ThemeToggle />
@@ -32,7 +34,7 @@ export function Landing() {
         </nav>
       </header>
       <ServerNotice />
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <section className="grid grid-cols-1 gap-x-14 gap-y-10 px-4 pt-6 pb-16 md:px-10 md:pt-12 md:pb-24 lg:grid-cols-[minmax(0,7fr)_minmax(22rem,5fr)] lg:items-end">
           <Hero />
           <TopicForm />
@@ -73,7 +75,7 @@ export function Landing() {
       </main>
       <footer className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-line px-4 py-6 text-[0.9375rem] text-lead md:px-10">
         <p>BlogForge writes drafts. Check facts before you publish them.</p>
-        <nav aria-label="Footer" className="flex gap-6">
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6">
           {[
             ["/app", "Library"],
             ["/app/insights", "Insights"],

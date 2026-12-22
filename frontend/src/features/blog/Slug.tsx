@@ -77,12 +77,12 @@ export const Slug = memo(function Slug({ section, hot = NONE, target, goal, runn
     >
       <span aria-hidden className="slug-heat" />
       <header className="flex items-start justify-between gap-3">
-        <h3
+        <h2
           className="w-fit font-semibold leading-snug"
           style={leaving ? { viewTransitionName: headingName(index), viewTransitionClass: "slug-heading" } : undefined}
         >
           {title}
-        </h3>
+        </h2>
         <span className={cx("mt-0.5 inline-flex shrink-0 items-center gap-1 text-sm font-medium cools", heat === "cool" && "text-cooled")}>
           <Icon aria-hidden className="size-3.5" />
           {label}

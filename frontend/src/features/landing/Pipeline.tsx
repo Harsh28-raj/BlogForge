@@ -198,7 +198,7 @@ function Sort({ p, i, label }: { p: P; i: number; label: string }) {
   const opacity = useTransform(p, [start, start + 0.015], [0, 1]);
   return (
     <m.div
-      className="slug flex items-center overflow-hidden px-[1.4cqw] text-[clamp(0.75rem,1.7cqw,0.95rem)] font-medium whitespace-nowrap"
+      className="slug flex items-center overflow-hidden px-[1.4cqw] text-[clamp(0.75rem,1.7cqw,0.95rem)] leading-tight font-medium"
       style={{ x, opacity }}
     >
       {label}
