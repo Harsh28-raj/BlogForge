@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { LazyMotion, MotionConfig, MotionGlobalConfig } from "motion/react";
 import { Toaster } from "./components/ui/Toaster";
 import { createQueryClient } from "./lib/api/queries";
@@ -14,8 +15,8 @@ followPreference();
 reducedStore.subscribe(followPreference);
 const loadFeatures = () => import("./lib/motion-features").then((module) => module.default);
 
-export function Providers({ children }: { children: ReactNode }) {
-  const [client] = useState(createQueryClient);
+export function Providers({ children, client: given }: { children: ReactNode; client?: QueryClient }) {
+  const [client] = useState(() => given ?? createQueryClient());
   const reduced = useReducedMotion();
   return (
     <QueryClientProvider client={client}>

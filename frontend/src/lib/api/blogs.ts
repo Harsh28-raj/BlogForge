@@ -3,7 +3,8 @@ import type { Blog, BlogList, Config, CreateBlog, ExportFormat, Stats, Status } 
 
 export interface ListFilters {
   q?: string;
-  status?: Status | "";
+  /** "active" is queued and running together. */
+  status?: Status | "active" | "";
   favorite?: boolean;
 }
 export const PAGE_SIZE = 20;
@@ -13,7 +14,7 @@ const id = encodeURIComponent;
 export const api = {
   health: (signal?: AbortSignal) => requestJson<{ status: string; version: string }>("/health", { signal }),
   config: (signal?: AbortSignal) => requestJson<Config>("/config", { signal }),
-  stats: (signal?: AbortSignal) => requestJson<Stats>("/stats", { signal }),
+  stats: (signal?: AbortSignal) => requestJson<Stats>(`/stats?utc_offset=${-new Date().getTimezoneOffset()}`, { signal }),
   list({ q, status, favorite }: ListFilters, offset = 0, limit = PAGE_SIZE, signal?: AbortSignal) {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (q) params.set("q", q);
@@ -23,13 +24,17 @@ export const api = {
   },
   get: (blogId: string, signal?: AbortSignal) => requestJson<Blog>(`/blogs/${id(blogId)}`, { signal }),
   create: (input: CreateBlog) => requestJson<Blog>("/blogs", { method: "POST", body: input }),
-  update: (blogId: string, patch: { title?: string; markdown?: string; favorite?: boolean }) =>
+  update: (blogId: string, patch: { favorite: boolean } | { title?: string; markdown?: string; text_version: number }) =>
     requestJson<Blog>(`/blogs/${id(blogId)}`, { method: "PATCH", body: patch }),
   remove: async (blogId: string) => void (await request(`/blogs/${id(blogId)}`, { method: "DELETE" })),
   cancel: (blogId: string) => requestJson<Blog>(`/blogs/${id(blogId)}/cancel`, { method: "POST" }),
   retry: (blogId: string) => requestJson<Blog>(`/blogs/${id(blogId)}/retry`, { method: "POST" }),
-  refine: (blogId: string, heading: string, instruction: string, signal?: AbortSignal) =>
-    requestJson<{ markdown: string }>(`/blogs/${id(blogId)}/refine`, { method: "POST", body: { heading, instruction }, signal }),
+  refine: (blogId: string, section: { index: number; heading: string }, instruction: string, signal?: AbortSignal) =>
+    requestJson<{ markdown: string }>(`/blogs/${id(blogId)}/refine`, {
+      method: "POST",
+      body: { heading: section.heading, section_index: section.index, instruction },
+      signal,
+    }),
   async export(blogId: string, format: ExportFormat, fallbackName: string) {
     const response = await request(`/blogs/${id(blogId)}/export?format=${format}`);
     return {

@@ -46,6 +46,16 @@ for (const theme of ["light", "dark"] as const)
     await check("refine");
   });
 
+test("a landscape printout uses the whole page", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openSeeded(page, "/app");
+  await page.getByRole("link", { name: "How vector clocks order events across servers" }).click();
+  await expect(page.locator(".article")).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  const share = await page.locator(".article").evaluate((el) => el.getBoundingClientRect().width / document.documentElement.clientWidth);
+  expect(share).toBeGreaterThan(0.93);
+});
+
 test("the command palette works from the keyboard and returns focus", async ({ page }) => {
   await openSeeded(page, "/app/settings");
   const opener = page.getByRole("button", { name: "Search and commands" });

@@ -7,7 +7,7 @@ import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { DemoTag, ErrorState, Skeleton, StatusBadge } from "@/components/ui/Status";
 import { api } from "@/lib/api/blogs";
 import { ApiError, errorMessage } from "@/lib/api/client";
-import { useBlogKey, useCachedSummary, useDeleteBlog, useFavorite, useInvalidateBlogs } from "@/lib/api/queries";
+import { useBlogKey, useCachedSummary, useDeleteBlog, useFavorite, useFreshBlog, useInvalidateBlogs } from "@/lib/api/queries";
 import type { Blog, BlogSummary } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { STAGE_DOING } from "@/lib/labels";
@@ -16,6 +16,7 @@ import { usePageTitle } from "@/lib/page";
 import { currentStage } from "@/lib/run-state";
 import { toast } from "@/lib/toast";
 import { canTransition, transition } from "@/lib/view-transition";
+import { composerLink } from "../composer/topic";
 import { ArticleFrame, ArticleView } from "./ArticleView";
 import { CastingView } from "./CastingView";
 import { copyText } from "./copy";
@@ -42,9 +43,10 @@ function BlogScreen({ id }: { id: string }) {
   const phase = useCompletion(active, blog?.status === "completed");
   usePageTitle(blog && (active ? `Writing: ${blog.title || blog.topic}` : blog.title || blog.topic));
 
-  if (!blog) {
+  // A blog deleted elsewhere is gone, whatever the cache remembers. Unsaved text in the editor is kept in reach.
+  const missing = query.error instanceof ApiError && query.error.status === 404;
+  if (!blog || (missing && !editing)) {
     if (query.isError) {
-      const missing = query.error instanceof ApiError && query.error.status === 404;
       return (
         <div className="max-w-3xl px-4 pt-12 md:px-8">
           <h1 className="sr-only">Blog</h1>
@@ -278,8 +280,19 @@ function Stopped({ blog }: { blog: Blog }) {
   const client = useQueryClient();
   const key = useBlogKey(blog.id);
   const invalidate = useInvalidateBlogs();
+  const fresh = useFreshBlog(blog.id);
   const retry = useMutation({
-    mutationFn: () => api.retry(blog.id),
+    mutationFn: async () => {
+      try {
+        return await api.retry(blog.id);
+      } catch (error) {
+        // Another tab was first. Join its run instead of reporting a problem.
+        if (!(error instanceof ApiError && error.code === "conflict")) throw error;
+        const current = await fresh();
+        if (current.status === "failed" || current.status === "cancelled") throw error;
+        return current;
+      }
+    },
     onSuccess: (started) => {
       client.setQueryData(key, started);
       invalidate();
@@ -313,7 +326,7 @@ function Stopped({ blog }: { blog: Blog }) {
             Copy what was written
           </Button>
         )}
-        <ButtonLink to={`/app/new?topic=${encodeURIComponent(blog.topic)}`} variant="ghost">
+        <ButtonLink to={composerLink(blog.input)} variant="ghost">
           Change the options
         </ButtonLink>
       </div>

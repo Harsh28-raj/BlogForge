@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { FieldError, inputClass } from "@/components/ui/Field";
 import { api } from "@/lib/api/blogs";
-import { errorMessage } from "@/lib/api/client";
-import { useBlogKey, useInvalidateBlogs } from "@/lib/api/queries";
+import { ApiError, errorMessage, isStaleText } from "@/lib/api/client";
+import { useBlogKey, useFreshBlog, useInvalidateBlogs } from "@/lib/api/queries";
 import type { Blog } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { plural } from "@/lib/format";
@@ -52,33 +52,77 @@ function applyTool(field: HTMLTextAreaElement, edit: Wrap) {
   insert(field, edit.before + chosen + edit.after, edit.before.length, edit.before.length + chosen.length);
 }
 
+interface Draft {
+  title: string;
+  body: string;
+}
+const draftOf = (blog: Blog): Draft => ({ title: blog.title, body: splitTitle(blog.markdown).body });
+
 export function Editor({ blog, onClose }: { blog: Blog; onClose: () => void }) {
   const client = useQueryClient();
   const key = useBlogKey(blog.id);
   const invalidate = useInvalidateBlogs();
   const field = useRef<HTMLTextAreaElement>(null);
-  const [saved, setSaved] = useState(() => ({ title: blog.title, body: splitTitle(blog.markdown).body }));
+  const [saved, setSaved] = useState(() => draftOf(blog));
   const [title, setTitle] = useState(saved.title);
   const [body, setBody] = useState(saved.body);
   const [view, setView] = useState<"write" | "preview">("write");
   const preview = useDeferredValue(body);
   const dirty = title !== saved.title || body !== saved.body;
-  const titleError = title.trim() ? undefined : "Give the blog a title before you save.";
+  const [version, setVersion] = useState(blog.text_version);
+  /** The version that was not kept after a conflict. It stays one click away until the editor closes. */
+  const [aside, setAside] = useState<Draft | null>(null);
+  const fresh = useFreshBlog(blog.id);
 
   const save = useMutation({
-    mutationFn: (draft: { title: string; body: string }) =>
-      api.update(blog.id, { title: draft.title.trim(), markdown: joinTitle(draft.title, draft.body) }),
-    onSuccess: (updated, draft) => {
+    mutationFn: ({ draft, over }: { draft: Draft; over: number }) =>
+      api.update(blog.id, { title: draft.title.trim(), markdown: joinTitle(draft.title, draft.body), text_version: over }),
+    onSuccess: (updated, { draft }) => {
       client.setQueryData(key, updated);
+      setVersion(updated.text_version);
       // Typing may have continued while saving; only what was sent counts as saved.
       setSaved(draft);
       invalidate();
     },
   });
 
+  const settle = useMutation({
+    mutationFn: async (keep: "theirs" | "mine") => ({ keep, newest: await fresh() }),
+    onSuccess: ({ keep, newest }) => {
+      const theirs = draftOf(newest);
+      if (keep === "mine") {
+        setAside(theirs);
+        save.mutate({ draft: { title, body }, over: newest.text_version });
+        return;
+      }
+      setAside({ title, body });
+      setTitle(theirs.title);
+      setBody(theirs.body);
+      setSaved(theirs);
+      setVersion(newest.text_version);
+      save.reset();
+    },
+  });
+  const stale = isStaleText(save.error);
+  const refused = (save.error instanceof ApiError && !stale && save.error.fields) || {};
+  // Nothing typed yet, so a newer version that arrives from the server simply takes this one's place.
+  if (!dirty && !aside && !save.isPending && blog.text_version > version) {
+    const newer = draftOf(blog);
+    setVersion(blog.text_version);
+    setSaved(newer);
+    setTitle(newer.title);
+    setBody(newer.body);
+  }
+  const titleError = title.trim() ? refused.title : "Give the blog a title before you save.";
+  const change = (apply: () => void) => {
+    apply();
+    // The question about the newer version stays until it is answered.
+    if (save.isError && !stale) save.reset();
+  };
+
   const trySave = useCallback(() => {
-    if (dirty && title.trim() && !save.isPending) save.mutate({ title, body });
-  }, [dirty, title, body, save]);
+    if (dirty && title.trim() && !save.isPending && !stale) save.mutate({ draft: { title, body }, over: version });
+  }, [dirty, title, body, save, stale, version]);
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -117,14 +161,50 @@ export function Editor({ blog, onClose }: { blog: Blog; onClose: () => void }) {
         </p>
         <div className="ml-auto flex gap-2">
           <Button onClick={onClose}>{dirty ? "Close" : "Done"}</Button>
-          <Button variant="solid" aria-keyshortcuts="Control+S Meta+S" busy={save.isPending} disabled={!dirty || !!titleError} onClick={trySave}>
+          <Button variant="solid" aria-keyshortcuts="Control+S Meta+S" busy={save.isPending} disabled={!dirty || !title.trim() || stale} onClick={trySave}>
             Save changes
           </Button>
         </div>
-        {save.isError && (
+        {stale ? (
+          <div role="alert" className="basis-full border-l-4 border-danger bg-sheet p-4">
+            <p className="font-semibold">Not saved. This blog was changed somewhere else after you opened it.</p>
+            <p className="text-lead">Choose the version to go on with. The other one stays here until you close the editor.</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Button busy={settle.isPending} onClick={() => settle.mutate("theirs")}>
+                Load newer version
+              </Button>
+              <Button variant="danger" disabled={settle.isPending} onClick={() => settle.mutate("mine")}>
+                Save mine over it
+              </Button>
+            </div>
+          </div>
+        ) : (
+          save.isError &&
+          !refused.title &&
+          !refused.markdown && (
+            <p role="alert" className="basis-full font-medium text-danger">
+              Not saved. {errorMessage(save.error)}
+            </p>
+          )
+        )}
+        {settle.isError && (
           <p role="alert" className="basis-full font-medium text-danger">
-            Not saved. {errorMessage(save.error)}
+            {errorMessage(settle.error)}
           </p>
+        )}
+        {aside && !stale && (
+          <div className="flex basis-full flex-wrap items-center gap-3">
+            <p>The other version is kept until you close the editor.</p>
+            <Button
+              onClick={() => {
+                setAside({ title, body });
+                setTitle(aside.title);
+                setBody(aside.body);
+              }}
+            >
+              Switch to the other version
+            </Button>
+          </div>
         )}
       </div>
 
@@ -138,7 +218,7 @@ export function Editor({ blog, onClose }: { blog: Blog; onClose: () => void }) {
           value={title}
           aria-invalid={titleError ? true : undefined}
           aria-describedby={titleError ? "blog-title-error" : undefined}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => change(() => setTitle(event.target.value))}
         />
         {titleError && <FieldError id="blog-title-error">{titleError}</FieldError>}
       </div>
@@ -175,9 +255,12 @@ export function Editor({ blog, onClose }: { blog: Blog; onClose: () => void }) {
             spellCheck
             className="block h-[70dvh] w-full resize-none rounded-b-control border border-control bg-sheet p-4 font-mono text-[0.9375rem] leading-relaxed focus-visible:-outline-offset-2"
             value={body}
-            onChange={(event) => setBody(event.target.value)}
+            aria-invalid={refused.markdown ? true : undefined}
+            aria-describedby={refused.markdown ? "blog-body-error" : undefined}
+            onChange={(event) => change(() => setBody(event.target.value))}
             onKeyDown={onKeyDown}
           />
+          {refused.markdown && <FieldError id="blog-body-error">{refused.markdown}</FieldError>}
           <p className="mt-2 text-sm text-lead">{plural(countWords(preview), "word")}</p>
         </div>
         <section

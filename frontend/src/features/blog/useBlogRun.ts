@@ -95,7 +95,9 @@ export function useBlogRun(id: string) {
         else void client.invalidateQueries({ queryKey: detailKey });
       },
     }).catch((error: unknown) => {
-      if (!controller.signal.aborted) toast(errorMessage(error), "error");
+      if (controller.signal.aborted) return;
+      toast(errorMessage(error), "error");
+      void client.invalidateQueries({ queryKey: detailKey });
     });
 
     return () => {

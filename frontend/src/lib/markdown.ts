@@ -25,29 +25,60 @@ export function headings(markdown: string): Heading[] {
 }
 
 export interface MarkdownSection {
+  /** Position among the second-level headings. With `heading` it is how the API names a section. */
+  index: number;
+  /** The heading as written, markup included, without the leading "## ". */
   heading: string;
-  id: string;
+  /** The heading as people read it. */
+  label: string;
   start: number;
   end: number;
   markdown: string;
 }
 
-/** Second-level sections: the unit the API can refine. A section runs to the next heading of depth 1 or 2. */
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
+
+/**
+ * Second-level sections: the unit the API can refine. A section runs to the next heading of depth 1 or 2.
+ * This reads lines by the same rules as the server, so that both count to the same section.
+ */
 export function sections(markdown: string): MarkdownSection[] {
-  const tops = headings(markdown).filter((h) => h.depth <= 2);
-  return tops.flatMap((h, i) => {
-    if (h.depth !== 2) return [];
+  const tops: { depth: number; heading: string; start: number }[] = [];
+  let fence = "";
+  let start = 0;
+  for (const line of markdown.split("\n")) {
+    const [, marker = "", rest = ""] = FENCE.exec(line) ?? [];
+    if (fence) {
+      if (marker[0] === fence[0] && marker.length >= fence.length && !rest.trim()) fence = "";
+    } else if (marker && !(marker[0] === "`" && rest.includes("`"))) {
+      fence = marker;
+    } else {
+      const [, hashes = "", text = ""] = HEADING.exec(line) ?? [];
+      if (hashes && hashes.length <= 2) tops.push({ depth: hashes.length, heading: text.trimEnd().replace(/[ \t]+#+$/, ""), start });
+    }
+    start += line.length + 1;
+  }
+  let index = 0;
+  return tops.flatMap(({ depth, heading, start }, i) => {
+    if (depth !== 2) return [];
     const end = tops[i + 1]?.start ?? markdown.length;
-    return [{ heading: h.text, id: h.id, start: h.start, end, markdown: markdown.slice(h.start, end).trimEnd() }];
+    return [{ index: index++, heading, label: toString(fromMarkdown(heading)).trim() || heading, start, end, markdown: markdown.slice(start, end).trimEnd() }];
   });
 }
 
-/** Swaps one section and leaves every other character alone. Throws if that section no longer exists. */
-export function replaceSection(markdown: string, id: string, replacement: string): string {
-  const section = sections(markdown).find((s) => s.id === id);
-  if (!section) throw new Error("That section is no longer in the article.");
+/** Finds a section again after the article changed: the same place first, then the only one with that heading. */
+export function locateSection(markdown: string, wanted: { index: number; heading: string }): MarkdownSection | undefined {
+  const all = sections(markdown);
+  if (all[wanted.index]?.heading === wanted.heading) return all[wanted.index];
+  const same = all.filter((s) => s.heading === wanted.heading);
+  return same.length === 1 ? same[0] : undefined;
+}
+
+/** Swaps one section and leaves every other character alone. */
+export function replaceSection(markdown: string, section: MarkdownSection, replacement: string): string {
   let text = replacement.trim();
-  if (headings(text)[0]?.start !== 0) text = `## ${section.heading}\n\n${text}`;
+  if (sections(text)[0]?.start !== 0) text = `## ${section.heading}\n\n${text}`;
   const tail = markdown.slice(section.end);
   return markdown.slice(0, section.start) + text + (tail ? `\n\n${tail}` : "\n");
 }

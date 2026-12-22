@@ -10,7 +10,7 @@ import { CARRY, canTransition, headingName, imageName } from "@/lib/view-transit
 import { Markdown } from "./Markdown";
 import { SidePanel } from "./SidePanel";
 
-const COLUMNS = "grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[12.5rem_minmax(0,1fr)_21rem]";
+const COLUMNS = "print-plain grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[12.5rem_minmax(0,1fr)_21rem]";
 
 interface SheetProps {
   title: string;
@@ -27,7 +27,7 @@ function Sheet({ title, cover, className, ref, children }: SheetProps) {
       className={cx("print-plain min-w-0 border border-line bg-sheet px-4 py-8 sm:px-8 md:px-12 md:py-14", className)}
       style={{ viewTransitionName: CARRY.sheet }}
     >
-      <div className="mx-auto max-w-[68ch]">
+      <div className="print-plain mx-auto max-w-[68ch]">
         <ArticleCover url={cover} />
         <h1
           dir="auto"

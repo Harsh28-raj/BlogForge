@@ -5,12 +5,14 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, inputClass } from "@/components/ui/Field";
 import { api } from "@/lib/api/blogs";
-import { ApiError, errorMessage } from "@/lib/api/client";
-import { useBlogKey, useInvalidateBlogs } from "@/lib/api/queries";
+import { ApiError, errorMessage, isStaleText } from "@/lib/api/client";
+import { useBlogKey, useFreshBlog, useInvalidateBlogs } from "@/lib/api/queries";
 import type { Blog } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { countWords, replaceSection, sections } from "@/lib/markdown";
+import { countWords, locateSection, replaceSection, sections } from "@/lib/markdown";
+import type { MarkdownSection } from "@/lib/markdown";
 import { toast } from "@/lib/toast";
+import { copyText } from "./copy";
 import { Markdown } from "./Markdown";
 
 const PRESETS = [
@@ -21,30 +23,42 @@ const PRESETS = [
   { label: "Stronger opening", text: "Rewrite the first paragraph so it gets to the point at once." },
 ];
 
+const MIN_INSTRUCTION = 3;
+
 export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => void }) {
   const client = useQueryClient();
   const key = useBlogKey(blog.id);
   const invalidate = useInvalidateBlogs();
+  const fresh = useFreshBlog(blog.id);
   // The list of sources is generated from the research, so there is nothing to rewrite in it.
   const options = useMemo(() => {
     const all = sections(blog.markdown);
     return all.filter((s, i) => !(i === all.length - 1 && s.heading === "Sources"));
   }, [blog.markdown]);
-  const [id, setId] = useState(options[0]?.id ?? "");
+  const [index, setIndex] = useState(options[0]?.index ?? 0);
   const [instruction, setInstruction] = useState("");
-  const [empty, setEmpty] = useState(false);
+  const [tooShort, setTooShort] = useState(false);
   const [side, setSide] = useState<"before" | "after">("after");
+  // The article the rewrite was made from. It stays put if the blog changes behind this dialog.
+  const [base, setBase] = useState<{ blog: Blog; section: MarkdownSection | undefined } | null>(null);
   const request = useRef<AbortController | null>(null);
-  const before = options.find((s) => s.id === id);
 
   const refine = useMutation({
-    mutationFn: () => {
+    mutationFn: (target: { section: MarkdownSection }) => {
       request.current = new AbortController();
-      return api.refine(blog.id, before!.heading, instruction.trim(), request.current.signal);
+      return api.refine(blog.id, target.section, instruction.trim(), request.current.signal);
+    },
+    // The article changed since it was loaded. Show its current sections before anyone tries again.
+    onError: (error, { section }) => {
+      if (!(error instanceof ApiError && error.code === "conflict")) return;
+      fresh().then(
+        (newest) => setIndex(locateSection(newest.markdown, section)?.index ?? 0),
+        () => {},
+      );
     },
   });
   const accept = useMutation({
-    mutationFn: (replacement: string) => api.update(blog.id, { markdown: replaceSection(blog.markdown, id, replacement) }),
+    mutationFn: ({ markdown, version }: { markdown: string; version: number }) => api.update(blog.id, { markdown, text_version: version }),
     onSuccess: (updated) => {
       client.setQueryData(key, updated);
       invalidate();
@@ -52,19 +66,34 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
       onClose();
     },
   });
+  /** Both answers to "the blog changed elsewhere" start from what the server has now. */
+  const settle = useMutation({
+    mutationFn: async (choice: "theirs" | "mine") => ({ choice, newest: await fresh() }),
+    onSuccess: ({ choice, newest }) => {
+      if (choice === "mine") return accept.mutate({ markdown: merged!, version: newest.text_version });
+      setBase({ blog: newest, section: base?.section && locateSection(newest.markdown, base.section) });
+      accept.reset();
+    },
+  });
   // Closing the dialog abandons a rewrite nobody will read.
   useEffect(() => () => request.current?.abort(), []);
 
   const after = refine.data?.markdown;
+  const before = base?.section;
+  const merged = base && before && after ? replaceSection(base.blog.markdown, before, after) : null;
+  const stale = isStaleText(accept.error);
   const { instruction: instructionError, heading: headingError } = (refine.error instanceof ApiError && refine.error.fields) || {};
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!instruction.trim()) {
-      setEmpty(true);
+    const section = options.find((s) => s.index === index);
+    if (instruction.trim().length < MIN_INSTRUCTION || !section) {
+      setTooShort(true);
       return;
     }
-    refine.mutate();
+    setBase({ blog, section });
+    accept.reset();
+    refine.mutate({ section });
   }
 
   if (options.length === 0)
@@ -76,7 +105,7 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
 
   return (
     <Dialog open onClose={onClose} title={after ? "Compare the two versions" : "Refine a section"} className={after ? "max-w-6xl" : "max-w-xl"}>
-      {after && before ? (
+      {after && base ? (
         <>
           <div role="group" aria-label="Version" className="flex gap-2 px-5 pt-4 lg:hidden">
             {(["before", "after"] as const).map((name) => (
@@ -86,20 +115,45 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
             ))}
           </div>
           <div className="grid grid-cols-1 min-h-0 flex-1 gap-px overflow-hidden lg:grid-cols-2 lg:bg-line">
-            <Version name="Current" markdown={before.markdown} hidden={side !== "before"} />
+            <Version
+              name="Current"
+              markdown={before?.markdown ?? "This section is not in the newer version of the blog. Copy the rewritten text if you still want to use it."}
+              hidden={side !== "before"}
+            />
             <Version name="Rewritten" markdown={after} hidden={side !== "after"} />
           </div>
           <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line p-4">
-            {accept.isError && (
-              <p role="alert" className="mr-auto font-medium text-danger">
-                Not saved. {errorMessage(accept.error)}
-              </p>
+            {stale ? (
+              <div role="alert" className="basis-full">
+                <p className="font-semibold">Not saved. This blog was changed somewhere else in the meantime.</p>
+                <p className="text-lead">Load the newer version and put this section into it, or replace the newer version with yours.</p>
+                <div className="mt-3 flex flex-wrap gap-3">
+                  <Button busy={settle.isPending} onClick={() => settle.mutate("theirs")}>
+                    Load newer version
+                  </Button>
+                  <Button variant="danger" disabled={settle.isPending} onClick={() => settle.mutate("mine")}>
+                    Save mine over it
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              (accept.isError || settle.isError) && (
+                <p role="alert" className="mr-auto font-medium text-danger">
+                  Not saved. {errorMessage(accept.error ?? settle.error)}
+                </p>
+              )
             )}
+            {(stale || !before) && <Button onClick={() => void copyText(after, "Rewritten section copied")}>Copy rewritten</Button>}
             <Button variant="ghost" onClick={() => refine.reset()}>
               Try another instruction
             </Button>
             <Button onClick={onClose}>Keep current</Button>
-            <Button variant="solid" busy={accept.isPending} onClick={() => accept.mutate(after)}>
+            <Button
+              variant="solid"
+              busy={accept.isPending}
+              disabled={!merged || stale || settle.isPending}
+              onClick={() => merged && accept.mutate({ markdown: merged, version: base.blog.text_version })}
+            >
               Use rewritten
             </Button>
           </footer>
@@ -108,17 +162,17 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
         <form onSubmit={submit} noValidate className="space-y-6 overflow-y-auto p-5">
           <Field label="Section" error={headingError}>
             {(props) => (
-              <select {...props} className={inputClass} value={id} disabled={refine.isPending} onChange={(event) => setId(event.target.value)}>
+              <select {...props} className={inputClass} value={index} disabled={refine.isPending} onChange={(event) => setIndex(Number(event.target.value))}>
                 {options.map((section) => (
-                  <option key={section.id} value={section.id}>
-                    {section.heading}
+                  <option key={section.index} value={section.index}>
+                    {section.label}
                   </option>
                 ))}
               </select>
             )}
           </Field>
           <div>
-            <Field label="What should change?" error={empty ? "Say what should change, or pick one of the suggestions." : instructionError}>
+            <Field label="What should change?" error={tooShort ? `Say what should change in at least ${MIN_INSTRUCTION} characters, or pick a suggestion.` : instructionError}>
               {(props) => (
                 <textarea
                   {...props}
@@ -128,7 +182,7 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
                   disabled={refine.isPending}
                   onChange={(event) => {
                     setInstruction(event.target.value);
-                    setEmpty(false);
+                    setTooShort(false);
                   }}
                 />
               )}
@@ -141,7 +195,7 @@ export function RefineDialog({ blog, onClose }: { blog: Blog; onClose: () => voi
                   className="!px-3 font-medium"
                   onClick={() => {
                     setInstruction(preset.text);
-                    setEmpty(false);
+                    setTooShort(false);
                   }}
                 >
                   {preset.label}

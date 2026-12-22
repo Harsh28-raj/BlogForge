@@ -8,14 +8,14 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { useConfig } from "@/lib/api/queries";
 import type { BlogKind, CreateBlog, Length, Research, Tone } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { duration, todayIso } from "@/lib/format";
+import { duration } from "@/lib/format";
 import { KIND_LABEL, LENGTH_LABEL, RESEARCH_LABEL, TONE_LABEL } from "@/lib/labels";
 import { usePageTitle } from "@/lib/page";
 import { CARRY } from "@/lib/view-transition";
-import { STARTERS, TOPIC_MAX, topicError } from "./topic";
+import { STARTERS, TOPIC_MAX, topicError, valuesFrom } from "./topic";
+import type { Values } from "./topic";
 import { useCreateBlog } from "./useCreateBlog";
 
-type Values = Required<CreateBlog>;
 type Errors = Partial<Record<keyof CreateBlog, string>>;
 
 const LANGUAGES = ["English", "Hindi", "Spanish", "French", "German", "Portuguese", "Japanese", "Arabic", "Chinese"];
@@ -39,18 +39,8 @@ export function Composer() {
   const create = useCreateBlog();
   const form = useRef<HTMLFormElement>(null);
   const [submitted, setSubmitted] = useState(false);
-  const [showMore, setShowMore] = useState(false);
-  const [values, setValues] = useState<Values>(() => ({
-    topic: params.get("topic") ?? "",
-    as_of: todayIso(),
-    tone: "auto",
-    audience: "",
-    length: "medium",
-    blog_kind: "auto",
-    research: "auto",
-    language: "English",
-    include_images: true,
-  }));
+  const [showMore, setShowMore] = useState(() => ADVANCED.some((key) => params.has(key)));
+  const [values, setValues] = useState<Values>(() => valuesFrom(params));
 
   const serverFields = create.error instanceof ApiError ? (create.error.fields as Errors | null) : null;
   const errors: Errors = { ...serverFields, ...(submitted ? validate(values) : null) };
@@ -83,7 +73,7 @@ export function Composer() {
   const noResearch = config && !config.research_available;
   const noImages = config && !config.images_available;
   const knownFields = Object.keys(serverFields ?? {}).some((key) => key in values);
-  const limited = create.error instanceof ApiError && create.error.code === "rate_limited" ? (create.error.retryAfter ?? null) : null;
+  const limited = create.error instanceof ApiError && create.error.status === 429 ? (create.error.retryAfter ?? null) : null;
 
   return (
     <div className="px-4 pt-8 md:px-8 md:pt-12">
@@ -205,9 +195,8 @@ export function Composer() {
             <div role="alert" className="mt-6 border-l-4 border-danger bg-sheet p-4">
               <p>{errorMessage(create.error)}</p>
               {limited && <p className="text-lead">You can try again in {duration(limited * 1000)}.</p>}
-              {/* A short wait means that too many are being written now. A long one is the daily limit. */}
-              {limited !== null && limited <= 60 && (
-                <ButtonLink to="/app?status=running" className="mt-3">
+              {create.error instanceof ApiError && create.error.code === "too_many_active" && (
+                <ButtonLink to="/app?status=active" className="mt-3">
                   See running blogs
                 </ButtonLink>
               )}

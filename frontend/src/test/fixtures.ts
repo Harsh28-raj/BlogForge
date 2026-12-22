@@ -39,6 +39,7 @@ export function makeBlog(overrides: Partial<Blog> = {}): Blog {
     plan: null,
     sections: [],
     images: [],
+    text_version: 1,
     markdown: "# Clocks\n\n## First\n\nOne.\n\n## Second\n\nTwo.\n",
     seo: {
       score: 90,

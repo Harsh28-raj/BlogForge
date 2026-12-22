@@ -58,6 +58,13 @@ export const useStats = () => {
 
 export const useBlogKey = (id: string) => [useWorkspaceKey(), "blogs", "detail", id] as const;
 
+/** Asks the server for the current blog, past any cache, and shows it everywhere. */
+export function useFreshBlog(id: string) {
+  const client = useQueryClient();
+  const queryKey = useBlogKey(id);
+  return () => client.fetchQuery({ queryKey, queryFn: ({ signal }) => api.get(id, signal), staleTime: 0 });
+}
+
 /** Loads a blog when a pointer or the keyboard reaches its link, so that opening it can be seamless. */
 export function usePrefetchBlog(id: string) {
   const client = useQueryClient();

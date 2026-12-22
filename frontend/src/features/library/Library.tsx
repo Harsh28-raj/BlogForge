@@ -18,10 +18,10 @@ import { DUR, EASE, SPRING } from "@/lib/motion";
 import { usePageTitle } from "@/lib/page";
 import { CARRY } from "@/lib/view-transition";
 
-const FILTERS: { value: Status | ""; label: string }[] = [
+const FILTERS: { value: Status | "active" | ""; label: string }[] = [
   { value: "", label: "All" },
   { value: "completed", label: "Ready" },
-  { value: "running", label: "Writing" },
+  { value: "active", label: "Writing" },
   { value: "failed", label: "Failed" },
   { value: "cancelled", label: "Stopped" },
 ];

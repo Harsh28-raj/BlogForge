@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import type { Blog } from "@/lib/api/types";
+import { todayIso } from "@/lib/format";
 import { makeBlog, makeRunning, plan, planSections } from "./fixtures";
 import { renderApp } from "./render";
 import { apiError, server, url } from "./server";
@@ -32,7 +33,7 @@ describe("landing", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a topic first.");
     await user.type(screen.getByLabelText("What should it write about?"), "  How clocks work  {Enter}");
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/blogs/b1"));
-    expect(create).toHaveBeenCalledWith({ topic: "How clocks work" });
+    expect(create).toHaveBeenCalledWith({ topic: "How clocks work", as_of: todayIso() });
   });
 });
 
@@ -55,6 +56,14 @@ describe("library", () => {
     await user.click(screen.getByRole("button", { name: "Clear search and filters" }));
     expect(await screen.findByRole("link", { name: "Clocks" })).toBeInTheDocument();
     expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
+
+  it("asks for queued and running blogs under Writing", async () => {
+    const statuses: (string | null)[] = [];
+    server.use(http.get(url("/blogs"), ({ request }) => (statuses.push(new URL(request.url).searchParams.get("status")), list([makeRunning({ status: "queued" })]))));
+    const { user } = renderApp("/app");
+    await user.click(await screen.findByRole("button", { name: "Writing" }));
+    await waitFor(() => expect(statuses).toContain("active"));
   });
 
   it("asks before deleting", async () => {
@@ -186,7 +195,11 @@ describe("blog screen", () => {
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     await user.keyboard("{Control>}s{/Control}");
     expect(await screen.findByText("All changes saved")).toBeInTheDocument();
-    expect(patch).toHaveBeenCalledWith({ title: "Clocks", markdown: "# Clocks\n\n## First\n\nOne.\n\n## Second\n\nTwo.\nMore." });
+    expect(patch).toHaveBeenCalledWith({
+      title: "Clocks",
+      markdown: "# Clocks\n\n## First\n\nOne.\n\n## Second\n\nTwo.\nMore.",
+      text_version: 1,
+    });
 
     await user.type(field, "x");
     await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
@@ -200,7 +213,7 @@ describe("blog screen", () => {
     server.use(
       http.get(url("/blogs/b1"), () => HttpResponse.json(makeBlog())),
       http.post(url("/blogs/b1/refine"), async ({ request }) => {
-        expect(await request.json()).toEqual({ heading: "Second", instruction: "Add one concrete, realistic example." });
+        expect(await request.json()).toEqual({ heading: "Second", section_index: 1, instruction: "Add one concrete, realistic example." });
         return HttpResponse.json({ markdown: "## Second\n\nBetter." });
       }),
       http.patch(url("/blogs/b1"), async ({ request }) => {
@@ -217,7 +230,130 @@ describe("blog screen", () => {
     const accept = await screen.findByRole("button", { name: "Use rewritten" });
     expect(patch).not.toHaveBeenCalled();
     await user.click(accept);
-    await waitFor(() => expect(patch).toHaveBeenCalledWith({ markdown: "# Clocks\n\n## First\n\nOne.\n\n## Second\n\nBetter.\n" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith({ markdown: "# Clocks\n\n## First\n\nOne.\n\n## Second\n\nBetter.\n", text_version: 1 }));
+  });
+
+  it("names the exact section when headings repeat or carry markup", async () => {
+    const refined = vi.fn();
+    const patch = vi.fn();
+    const markdown = "# T\n\n## Use `npm ci`\n\nOne.\n\n## Use `npm ci`\n\nTwo.\n";
+    server.use(
+      http.get(url("/blogs/b1"), () => HttpResponse.json(makeBlog({ markdown }))),
+      http.post(url("/blogs/b1/refine"), async ({ request }) => (refined(await request.json()), HttpResponse.json({ markdown: "## Use `npm ci`\n\nBetter." }))),
+      http.patch(url("/blogs/b1"), async ({ request }) => (patch(await request.json()), HttpResponse.json(makeBlog()))),
+    );
+    const { user } = renderApp("/app/blogs/b1");
+    await user.click(await screen.findByRole("button", { name: "Refine" }));
+    await user.selectOptions(screen.getByLabelText("Section"), screen.getAllByRole("option", { name: "Use npm ci" })[1]!);
+    await user.click(screen.getByRole("button", { name: "Shorter" }));
+    await user.click(screen.getByRole("button", { name: "Rewrite section" }));
+    await user.click(await screen.findByRole("button", { name: "Use rewritten" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledOnce());
+    expect(refined).toHaveBeenCalledWith(expect.objectContaining({ heading: "Use `npm ci`", section_index: 1 }));
+    expect(patch).toHaveBeenCalledWith({ markdown: "# T\n\n## Use `npm ci`\n\nOne.\n\n## Use `npm ci`\n\nBetter.\n", text_version: 1 });
+  });
+
+  /** A server whose blog another tab has already moved to version 2. */
+  function changedElsewhere(first: Blog, newest: Blog) {
+    let blog = first;
+    const patch = vi.fn();
+    server.use(
+      http.get(url("/blogs/b1"), () => HttpResponse.json(blog)),
+      http.post(url("/blogs/b1/refine"), () => HttpResponse.json({ markdown: "## Second\n\nBetter." })),
+      http.patch(url("/blogs/b1"), async ({ request }) => {
+        const body = (await request.json()) as Partial<Blog>;
+        if (blog === first) blog = newest;
+        if (body.text_version !== blog.text_version) return apiError(409, "conflict", "Changed elsewhere.", { text_version: "Newer." });
+        patch(body);
+        blog = { ...blog, ...body, text_version: blog.text_version + 1 };
+        return HttpResponse.json(blog);
+      }),
+    );
+    return patch;
+  }
+  const theirs = makeBlog({ text_version: 2, markdown: "# Clocks\n\n## First\n\nTheirs.\n\n## Second\n\nTwo.\n" });
+
+  it("keeps both texts when the blog was edited somewhere else", async () => {
+    const patch = changedElsewhere(makeBlog(), theirs);
+    const { user } = renderApp("/app/blogs/b1?edit=1");
+    const field = await screen.findByLabelText<HTMLTextAreaElement>("Article in Markdown");
+    await user.type(field, "Mine.");
+    const mine = field.value;
+    await user.keyboard("{Control>}s{/Control}");
+    await user.click(await screen.findByRole("button", { name: "Load newer version" }));
+    await waitFor(() => expect(field.value).toContain("Theirs."));
+    await user.click(screen.getByRole("button", { name: "Switch to the other version" }));
+    expect(field).toHaveValue(mine);
+    expect(patch).not.toHaveBeenCalled();
+    await user.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(expect.objectContaining({ text_version: 2, markdown: expect.stringContaining("Mine.") as string })));
+  });
+
+  it("saves over the newer version only when asked, and keeps that version in reach", async () => {
+    const patch = changedElsewhere(makeBlog(), theirs);
+    const { user } = renderApp("/app/blogs/b1?edit=1");
+    const field = await screen.findByLabelText<HTMLTextAreaElement>("Article in Markdown");
+    await user.type(field, "Mine.");
+    await user.keyboard("{Control>}s{/Control}");
+    await user.click(await screen.findByRole("button", { name: "Save mine over it" }));
+    expect(await screen.findByText("All changes saved")).toBeInTheDocument();
+    expect(patch).toHaveBeenCalledWith(expect.objectContaining({ text_version: 2, markdown: expect.stringContaining("Mine.") as string }));
+    await user.click(screen.getByRole("button", { name: "Switch to the other version" }));
+    expect(field.value).toContain("Theirs.");
+  });
+
+  it("puts an accepted rewrite into the newer version without losing its edits", async () => {
+    const patch = changedElsewhere(makeBlog(), theirs);
+    const { user } = renderApp("/app/blogs/b1");
+    await user.click(await screen.findByRole("button", { name: "Refine" }));
+    await user.selectOptions(screen.getByLabelText("Section"), "Second");
+    await user.click(screen.getByRole("button", { name: "Shorter" }));
+    await user.click(screen.getByRole("button", { name: "Rewrite section" }));
+    await user.click(await screen.findByRole("button", { name: "Use rewritten" }));
+    await user.click(await screen.findByRole("button", { name: "Load newer version" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Use rewritten" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Use rewritten" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith({ markdown: "# Clocks\n\n## First\n\nTheirs.\n\n## Second\n\nBetter.\n", text_version: 2 }));
+  });
+
+  it("joins a run that another tab has already started again", async () => {
+    let blog = makeRunning({ status: "failed", error: { code: "timeout", message: "Took too long." } });
+    server.use(
+      http.get(url("/blogs/b1"), () => HttpResponse.json(blog)),
+      http.post(url("/blogs/b1/retry"), () => ((blog = makeRunning()), apiError(409, "conflict", "Already running."))),
+      http.get(url("/blogs/b1/events"), () => liveStream().response()),
+    );
+    const { user } = renderApp("/app/blogs/b1");
+    await user.click(await screen.findByRole("button", { name: "Write it again" }));
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(screen.queryByText("Already running.")).not.toBeInTheDocument();
+  });
+
+  it("says that a blog is gone even when it is still in the cache", async () => {
+    let gone = false;
+    server.use(
+      http.get(url("/blogs/b1"), () => (gone ? apiError(404, "not_found", "No such blog.") : HttpResponse.json(makeBlog()))),
+      http.get(url("/blogs"), () => list([makeBlog()])),
+    );
+    const { client } = renderApp("/app/blogs/b1");
+    await screen.findByRole("button", { name: "Edit" });
+    gone = true;
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByText("This blog is not in your workspace")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  });
+
+  it("carries every option into the composer when changing them", async () => {
+    const input = { ...makeBlog().input, topic: "Clocks & time", tone: "witty", length: "long", language: "Hindi", include_images: false, as_of: "2026-05-01" } as const;
+    server.use(http.get(url("/blogs/b1"), () => HttpResponse.json(makeRunning({ status: "cancelled", input }))));
+    const { user } = renderApp("/app/blogs/b1");
+    await user.click(await screen.findByRole("link", { name: "Change the options" }));
+    expect(await screen.findByLabelText("Topic")).toHaveValue("Clocks & time");
+    expect(screen.getByLabelText("Tone")).toHaveValue("witty");
+    expect(screen.getByLabelText("Language")).toHaveValue("Hindi");
+    expect(screen.getByLabelText("Write as of")).toHaveValue("2026-05-01");
+    expect(screen.getByRole("radio", { name: /^Long/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Draw images for the article" })).not.toBeChecked();
   });
 
   it("never renders raw HTML or unsafe links from an article", async () => {

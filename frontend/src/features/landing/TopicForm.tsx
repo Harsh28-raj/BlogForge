@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { FieldError } from "@/components/ui/Field";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { todayIso } from "@/lib/format";
 import { CARRY } from "@/lib/view-transition";
 import { STARTERS, topicError } from "../composer/topic";
 import { useCreateBlog } from "../composer/useCreateBlog";
@@ -23,7 +24,8 @@ export function TopicForm() {
       document.getElementById(id)?.focus();
       return;
     }
-    create.mutate({ topic: topic.trim() });
+    // The person's own date: near midnight the server may already be a day ahead or behind.
+    create.mutate({ topic: topic.trim(), as_of: todayIso() });
   }
 
   return (

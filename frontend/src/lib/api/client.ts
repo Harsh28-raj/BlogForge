@@ -77,6 +77,9 @@ export async function requestJson<T>(path: string, options?: RequestOptions): Pr
   return (await request(path, options)).json() as Promise<T>;
 }
 
+/** The text was changed elsewhere after this page loaded it. The server saved nothing. */
+export const isStaleText = (error: unknown) => error instanceof ApiError && error.status === 409 && !!error.fields?.text_version;
+
 /** Image urls in the contract are relative to the API origin, not to this site. */
 export function resolveAsset(url: string): string {
   return url.startsWith("/api/") ? API_ORIGIN + url : url;

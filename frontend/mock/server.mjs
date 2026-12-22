@@ -49,6 +49,7 @@ function blank(ws, input) {
     demo: true,
     created_at: now(),
     updated_at: now(),
+    text_version: 1,
     input,
     mode: null,
     mode_reason: null,
@@ -348,12 +349,13 @@ function seed(ws) {
   });
 }
 
-function stats(list) {
+function stats(list, offset) {
+  const dayOf = (at) => new Date(at + offset * 60_000).toISOString().slice(0, 10);
   const done = list.filter((b) => b.status === "completed");
   const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
   const by_day = Array.from({ length: 30 }, (_, i) => {
-    const date = new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10);
-    const day = list.filter((b) => b.created_at.startsWith(date));
+    const date = dayOf(Date.now() - (29 - i) * 86_400_000);
+    const day = list.filter((b) => dayOf(Date.parse(b.created_at)) === date);
     return { date, count: day.length, words: day.reduce((sum, b) => sum + b.word_count, 0) };
   });
   return {
@@ -414,7 +416,7 @@ async function handle(req, res) {
   }
   const mine = [...blogs.values()].filter((b) => b.ws === ws).sort((a, b) => b.created_at.localeCompare(a.created_at));
 
-  if (path === "/stats") return json(200, stats(mine));
+  if (path === "/stats") return json(200, stats(mine, Number(url.searchParams.get("utc_offset") ?? 0)));
   if (path === "/blogs" && req.method === "GET") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
     const status = url.searchParams.get("status");
@@ -422,7 +424,7 @@ async function handle(req, res) {
     const limit = Number(url.searchParams.get("limit") ?? 20);
     const offset = Number(url.searchParams.get("offset") ?? 0);
     const found = mine.filter(
-      (b) => (!q || `${b.title} ${b.topic}`.toLowerCase().includes(q)) && (!status || b.status === status) && (!favorite || String(b.favorite) === favorite),
+      (b) => (!q || `${b.title} ${b.topic}`.toLowerCase().includes(q)) && (!status || (status === "active" ? ["queued", "running"].includes(b.status) : b.status === status)) && (!favorite || String(b.favorite) === favorite),
     );
     return json(200, { items: found.slice(offset, offset + limit).map(summary), total: found.length, limit, offset });
   }
@@ -434,7 +436,7 @@ async function handle(req, res) {
     if (/^klingon$/i.test(input.language ?? ""))
       throw new HttpError(422, "validation_error", "Check the highlighted fields.", { language: "This language is not supported." });
     if (mine.filter((b) => ["queued", "running"].includes(b.status)).length >= 2)
-      throw new HttpError(429, "rate_limited", "Two blogs are already being written. Wait for one to finish, or stop it.");
+      throw new HttpError(429, "too_many_active", "Two blogs are already being written. Wait for one to finish, or stop it.");
     const blog = blank(ws, {
       as_of: now().slice(0, 10),
       tone: "auto",
@@ -462,6 +464,9 @@ async function handle(req, res) {
   if (!action && req.method === "PATCH") {
     const patch = await body(req);
     if (running && ("markdown" in patch || "title" in patch)) throw new HttpError(409, "conflict", "Wait for the run to finish before you edit.");
+    if ("text_version" in patch && patch.text_version !== blog.text_version)
+      throw new HttpError(409, "conflict", "This blog was changed somewhere else.", { text_version: "A newer version was saved." });
+    if (["title", "markdown"].some((key) => key in patch && patch[key] !== blog[key])) blog.text_version++;
     for (const key of ["title", "markdown", "favorite"]) if (key in patch) blog[key] = patch[key];
     if ("markdown" in patch || "title" in patch) measure(blog, pickScript(blog.topic));
     blog.updated_at = now();
@@ -502,10 +507,15 @@ async function handle(req, res) {
     return json(202, publicBlog(blog));
   }
   if (action === "refine") {
-    const { heading, instruction } = await body(req);
-    if (!instruction?.trim()) throw new HttpError(422, "validation_error", "Check the highlighted fields.", { instruction: "Say what should change." });
-    const start = blog.markdown.indexOf(`## ${heading}`);
-    if (start === -1) throw new HttpError(422, "validation_error", "Check the highlighted fields.", { heading: "There is no section with this heading." });
+    const { heading, instruction, section_index } = await body(req);
+    if (!(instruction?.trim().length >= 3)) throw new HttpError(422, "validation_error", "Check the highlighted fields.", { instruction: "Say what should change." });
+    const found = blog.markdown
+      .replace(/^(```|~~~)[^]*?^\1/gm, "")
+      .split("\n")
+      .filter((line) => /^## /.test(line))
+      .map((line) => line.slice(3).trim());
+    if (section_index !== undefined && found[section_index] !== heading) throw new HttpError(409, "conflict", "The article has changed. Choose the section again.");
+    if (!found.includes(heading)) throw new HttpError(422, "validation_error", "Check the highlighted fields.", { heading: "There is no section with this heading." });
     await sleep(1300);
     return json(200, {
       markdown: `## ${heading}\n\nThis is the rewritten section. It says the same thing in fewer words, as the instruction asked.\n\n- The main point comes first.\n- One example follows it.`,

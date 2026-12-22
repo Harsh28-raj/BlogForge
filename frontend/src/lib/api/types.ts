@@ -116,6 +116,8 @@ export interface Blog extends BlogSummary {
   plan: Plan | null;
   sections: Section[];
   images: BlogImage[];
+  /** Rises when the title or the text changes. Sent with every edit so that no tab erases another one's work. */
+  text_version: number;
   markdown: string;
   seo: Seo | null;
   error: RunError | null;

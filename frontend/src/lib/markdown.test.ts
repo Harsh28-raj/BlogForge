@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countWords, headings, joinTitle, plainText, replaceSection, sections, splitTitle } from "./markdown";
+import { countWords, headings, joinTitle, locateSection, plainText, replaceSection, sections, splitTitle } from "./markdown";
 
 const ARTICLE = `# Title
 
@@ -39,33 +39,46 @@ describe("sections", () => {
   });
 });
 
+const replace = (markdown: string, index: number, text: string) => replaceSection(markdown, sections(markdown)[index]!, text);
+
 describe("replaceSection", () => {
   it("changes only the chosen section", () => {
-    const next = replaceSection(ARTICLE, "usage", "## Usage\n\nNew text.");
+    const next = replace(ARTICLE, 1, "## Usage\n\nNew text.");
     expect(next).toBe(ARTICLE.replace("Run it.", "New text."));
     // The fenced "## Usage" must survive.
     expect(next).toContain("~~~md\n## Usage\n~~~");
   });
 
   it("keeps the next heading separate when replacing in the middle", () => {
-    const next = replaceSection(ARTICLE, "setup", "## Setup\n\nShort.\n\n");
+    const next = replace(ARTICLE, 0, "## Setup\n\nShort.\n\n");
     expect(next).toBe("# Title\n\nIntro.\n\n## Setup\n\nShort.\n\n## Usage\n\nRun it.\n");
   });
 
-  it("restores a heading that the rewrite left out", () => {
-    expect(replaceSection("## A\n\nold\n", "a", "new")).toBe("## A\n\nnew\n");
+  it("restores a heading that the rewrite left out, with its markup", () => {
+    expect(replace("## Use `npm ci` *now* ##\n\nold\n", 0, "new")).toBe("## Use `npm ci` *now*\n\nnew\n");
   });
 
   it("treats dollar signs as text", () => {
-    expect(replaceSection("## A\n\nold\n", "a", "## A\n\nCosts $1 and $& more")).toContain("Costs $1 and $& more");
+    expect(replace("## A\n\nold\n", 0, "## A\n\nCosts $1 and $& more")).toContain("Costs $1 and $& more");
   });
 
-  it("can target the second of two equal headings", () => {
-    expect(replaceSection("## A\n\none\n\n## A\n\ntwo\n", "a-1", "## A\n\nthree")).toBe("## A\n\none\n\n## A\n\nthree\n");
+  it("can target either of two equal headings", () => {
+    const twice = "## A\n\none\n\n## A\n\ntwo\n";
+    expect(replace(twice, 0, "## A\n\nnew")).toBe("## A\n\nnew\n\n## A\n\ntwo\n");
+    expect(replace(twice, 1, "## A\n\nnew")).toBe("## A\n\none\n\n## A\n\nnew\n");
+  });
+});
+
+describe("naming a section to the server", () => {
+  it("sends the heading as written and shows it as read", () => {
+    const [section] = sections("## Use `npm ci`, **not** [install](https://x.y)\n\nText");
+    expect(section).toMatchObject({ index: 0, heading: "Use `npm ci`, **not** [install](https://x.y)", label: "Use npm ci, not install" });
   });
 
-  it("throws when the section is gone", () => {
-    expect(() => replaceSection(ARTICLE, "nope", "x")).toThrow(/no longer/);
+  it("finds a section that moved, and refuses to guess between equal ones", () => {
+    expect(locateSection("## New\n\n## B\n\nx", { index: 0, heading: "B" })?.index).toBe(1);
+    expect(locateSection("## New\n\n## A\n\n## A", { index: 0, heading: "A" })).toBeUndefined();
+    expect(locateSection("## A\n\n## A", { index: 1, heading: "A" })?.index).toBe(1);
   });
 });
 
