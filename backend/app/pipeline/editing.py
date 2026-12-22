@@ -8,8 +8,17 @@ from collections.abc import Iterable
 from app.core.text import IMAGE_RE, LINK_RE, fence_mask, one_line, open_fence, outside_fences
 from app.schemas.blog import Evidence
 
-_AUTOLINK = re.compile(r"<(https?://[^>\s]+)>")
-_BARE_URL = re.compile(r"(?<![(<\[\"'=\w/])https?://[^\s<>)\]]+")
+# Links that LINK_RE does not match but Markdown renderers do: brackets inside the text, spaces inside
+# <>, and titles in single quotes or parentheses.
+_OTHER_LINK = re.compile(
+    r"\]\(\s*(<[^<>\n]*>|(?:\\.|[^\s()<>\\]|\([^\s()<>]*\))+)"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^()]*\)))?\s*\)"
+)
+_DEFINITION = re.compile(r"^ {0,3}\[[^\]\n]+\]:\s*<?((?:\w+:)?//[^\s>]+).*$", re.M)
+_AUTOLINK = re.compile(r"<(https?://[^<>\n]+)>", re.I)
+# Not the target of a link that was kept, which directly follows "](".
+_BARE_URL = re.compile(r"(?<!\]\()(?<![<\[=\w/])https?://[^\s<>)\]\"]+", re.I)
+_BARE_WWW = re.compile(r"(?<![\w./-])www\.(?=[\w-]+\.)", re.I)
 _LEVEL = re.compile(r"^( {0,3})(#{1,6})([ \t]+.*)$")
 _HTML_LINK = re.compile(r"</?(?:a|img)\b[^>]*>", re.I)
 _INLINE_CODE = re.compile(r"(`+[^`]*`+)")
@@ -50,19 +59,25 @@ def keep_known_links(markdown: str, allowed: Iterable[str]) -> str:
     def link(match: re.Match[str]) -> str:
         return match[0] if _canonical(match[2]) in known else match[1]
 
+    def other_link(match: re.Match[str]) -> str:
+        return match[0] if _canonical(match[1].strip("<>")) in known else "]"
+
     def autolink(match: re.Match[str]) -> str:
         return match[0] if _canonical(match[1]) in known else ""
 
     def bare(match: re.Match[str]) -> str:
-        url = match[0].rstrip(".,;:!?")
+        url = match[0].rstrip(".,;:!?'*_")
         return match[0] if _canonical(url) in known else match[0][len(url) :]
 
     def transform(text: str) -> str:
         text = LINK_RE.sub(link, IMAGE_RE.sub("", text))
+        text = _OTHER_LINK.sub(other_link, text)
+        text = _DEFINITION.sub(autolink, text)
         parts = _INLINE_CODE.split(text)  # odd items are inline code, which may show URLs
-        parts[::2] = [
-            _BARE_URL.sub(bare, _HTML_LINK.sub("", _AUTOLINK.sub(autolink, part))) for part in parts[::2]
-        ]
+        for index in range(0, len(parts), 2):
+            part = _HTML_LINK.sub("", _AUTOLINK.sub(autolink, parts[index]))
+            # Many renderers link a bare "www." address, so leave only the plain domain name.
+            parts[index] = _BARE_WWW.sub("", _BARE_URL.sub(bare, part))
         return "".join(parts)
 
     return outside_fences(markdown, transform)

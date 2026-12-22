@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, timedelta
 from urllib.parse import urlsplit, urlunsplit
 
@@ -112,6 +113,8 @@ def safe_url(url: str) -> str | None:
     except ValueError:
         return None
     if parts.scheme not in ("http", "https") or not host or " " in url or len(url) > 1000:
+        return None
+    if re.search(r"[^\w.:-]", parts.netloc):  # no user names, and nothing that could end a Markdown link
         return None
     # These characters would end a Markdown link or an HTML attribute early.
     escaped = {

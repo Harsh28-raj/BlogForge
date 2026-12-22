@@ -5,6 +5,7 @@ from langgraph.types import Send
 
 from app.core.text import one_line, truncate
 from app.pipeline import prompts
+from app.pipeline.editing import keep_known_links
 from app.pipeline.state import SECTION_RANGE, PipelineContext, PipelineState, PlanDraft, SectionJob
 from app.schemas.blog import CreateBlog, Evidence, Mode, Plan, Task
 
@@ -34,10 +35,15 @@ def orchestrator(state: PipelineState, runtime: Runtime[PipelineContext]) -> Pip
 def finalise_plan(draft: PlanDraft, data: CreateBlog, mode: Mode, evidence: list[Evidence]) -> Plan:
     """Number the tasks and enforce the user's choices, whatever the model returned."""
     _, high = SECTION_RANGE[data.length]
+
+    def heading(value: str, limit: int) -> str:
+        # The outline is written from search results, so its titles must not carry links either.
+        return truncate(keep_known_links(value.lstrip("# "), []), limit)
+
     tasks: list[Task] = []
     used: set[str] = set()
     for number, item in enumerate(draft.tasks[:high], start=1):
-        base = truncate(item.title.lstrip("# "), 120) or f"Part {number}"
+        base = heading(item.title, 120) or f"Part {number}"
         title, suffix = base, 2
         while title.casefold() in used:  # refine finds sections by heading, so headings must differ
             title, suffix = f"{base} ({suffix})", suffix + 1
@@ -61,7 +67,7 @@ def finalise_plan(draft: PlanDraft, data: CreateBlog, mode: Mode, evidence: list
     elif mode == "open_book":
         kind = "news_roundup"
     return Plan(
-        blog_title=truncate(draft.blog_title.lstrip("# "), 160),
+        blog_title=heading(draft.blog_title, 160) or truncate(data.topic, 160),
         audience=data.audience or one_line(draft.audience),
         tone=data.tone if data.tone != "auto" else one_line(draft.tone),
         blog_kind=kind,

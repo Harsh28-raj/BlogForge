@@ -9,11 +9,12 @@ from pydantic import BaseModel
 
 from app.pipeline.editing import assemble, image_markdown, keep_known_links, normalise_section
 from app.pipeline.errors import ProviderError, RunCancelled
+from app.pipeline.nodes.planning import finalise_plan
 from app.pipeline.nodes.research import prefer_recent, safe_url, usable_results
 from app.pipeline.providers.base import LanguageModel, Prompt, SearchResult, strict_schema, with_retry
 from app.pipeline.providers.demo import DemoImages, DemoModel, DemoSearch
 from app.pipeline.state import PlanDraft
-from app.schemas.blog import Evidence
+from app.schemas.blog import CreateBlog, Evidence
 from tests.conftest import demo_providers
 
 SECRET = "gsk_secret_from_provider_error"
@@ -197,6 +198,8 @@ def test_source_urls_are_checked():
     assert safe_url("javascript:alert(1)") is None
     assert safe_url("ftp://a.example/x") is None
     assert safe_url("https://") is None
+    assert safe_url("https://a.example)[x](https://evil.example/") is None
+    assert safe_url("https://a.example@evil.example/") is None
     assert safe_url("https://a.example/Foo_(bar)#part") == "https://a.example/Foo_%28bar%29"
     kept = usable_results(
         [result("https://a.example/", None, 0.1), result("https://a.example/#x", None, 0.9)]
@@ -294,6 +297,51 @@ def test_strict_schema_requires_everything_and_keeps_field_names():
     assert "title" in task["properties"] and set(task["required"]) == set(task["properties"])
     assert task["additionalProperties"] is False and schema["additionalProperties"] is False
     assert "minItems" not in json.dumps(schema) and "default" not in json.dumps(schema)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[[1]](https://evil.example/a)",
+        "[x](<https://evil.example/a b>)",
+        "[x](https://evil.example 'title')",
+        "[x](https://evil.example (title))",
+        "[x](https://evil.example/\\(a)",
+        "[x][1]\n\n[1]: <https://evil.example/a b>",
+        "[x][1]\n\n[1]: //evil.example",
+        "See (https://evil.example) or HTTPS://evil.example",
+        'See "https://evil.example" now',
+        "<https://evil.example/a b>",
+    ],
+)
+def test_unusual_link_syntax_cannot_smuggle_a_link(text):
+    assert "evil.example" not in keep_known_links(text, ["https://a.example"]).lower()
+
+
+def test_known_links_survive_in_unusual_syntax():
+    known = ["https://a.example/x_(y)", "https://www.a.example"]
+    text = (
+        "[[1]](https://a.example/x_(y)) [t](https://www.a.example 'title') (https://www.a.example) "
+        '"https://www.a.example" **https://www.a.example**\n\n'
+        '[r]: https://www.a.example "Title"\n[^1]: A note'
+    )
+    assert keep_known_links(text, known) == text
+    assert keep_known_links("Try www.evil.example today", known) == "Try evil.example today"
+
+
+def test_planned_titles_carry_no_links():
+    task = {"title": "[Part](https://evil.example)", "goal": "g", "bullets": ["b"], "target_words": 200}
+    draft = PlanDraft.model_validate(
+        {
+            "blog_title": "# [Deal](https://evil.example)", "audience": "a", "tone": "t",
+            "blog_kind": "explainer", "tasks": [task] * 3,
+        }
+    )  # fmt: skip
+    plan = finalise_plan(draft, CreateBlog(topic="A topic"), "hybrid", [])
+    assert plan.blog_title == "Deal"
+    assert [item.title for item in plan.tasks] == ["Part", "Part (2)", "Part (3)"]
+    draft.blog_title = "https://evil.example"
+    assert finalise_plan(draft, CreateBlog(topic="A topic"), "hybrid", []).blog_title == "A topic"
 
 
 class Clock:
