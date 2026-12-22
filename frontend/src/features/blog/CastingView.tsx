@@ -60,7 +60,7 @@ export function CastingView({ blog, hot, log, running, unlocked, onRead }: Casti
           <div className="forme-sheet p-3 md:p-6" style={{ viewTransitionName: CARRY.sheet }}>
           <div className="slug px-5 pt-3 pb-4" data-heat={planned || !running ? "cool" : "hot"} style={{ viewTransitionName: CARRY.title }}>
             <span aria-hidden className="slug-heat" />
-            <h1 className={cx("line-clamp-4 font-display leading-[1.12] font-semibold", title.length > 90 ? "text-2xl" : "text-[1.75rem] md:text-4xl")}>
+            <h1 className={cx("line-clamp-4 wrap-anywhere font-display leading-[1.12] font-semibold", title.length > 90 ? "text-2xl" : "text-[1.75rem] md:text-4xl")}>
               {/* The heading itself stays, so focus on it survives the new title. */}
               <span key={title} className={cx(!atOpen.planned && title !== blog.topic && "set-text")}>
                 {title}

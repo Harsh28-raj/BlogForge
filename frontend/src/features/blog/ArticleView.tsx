@@ -32,7 +32,7 @@ function Sheet({ title, cover, className, ref, children }: SheetProps) {
         <h1
           dir="auto"
           style={{ viewTransitionName: CARRY.title }}
-          className="w-fit font-display text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.01em] md:text-5xl md:leading-[1.08]"
+          className="w-fit max-w-full wrap-anywhere font-display text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.01em] md:text-5xl md:leading-[1.08]"
         >
           {title}
         </h1>

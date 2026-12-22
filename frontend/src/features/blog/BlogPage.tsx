@@ -209,7 +209,8 @@ function Toolbar({ blog, active, stamped, opening, onEdit }: { blog: Blog; activ
 
   return (
     <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
-      <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 max-sm:flex-1">
+      {/* 12 on phones leaves room for the status and the sample label on two lines. */}
+      <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 max-sm:min-h-12 max-sm:flex-1">
         <span key={blog.status} className={cx("inline-flex", stamped && "stamp")}>
           <StatusBadge status={blog.status} />
         </span>
