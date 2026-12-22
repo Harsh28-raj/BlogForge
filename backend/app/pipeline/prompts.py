@@ -146,6 +146,7 @@ Grounding:
 - If the mode is open_book, every specific event, company, product, figure or policy needs a source.
   If the sources do not support a point, leave the point out.
 - If citations are required, cite a source for each external claim.
+- Write every citation as a Markdown link, [Source](URL). Never use 【】 brackets or footnote numbers.
 - With no sources, do not present dates, statistics, quotes or recent events as fact.
 
 {UNTRUSTED}"""

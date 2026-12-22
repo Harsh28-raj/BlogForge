@@ -207,6 +207,25 @@ def test_source_urls_are_checked():
     assert len(kept) == 1 and kept[0].score == 0.9
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Fast【source: https://a.dev/x】.", "Fast ([Source](https://a.dev/x))."),
+        ("Fast 【[Guide](https://a.dev/x)】.", "Fast ([Source](https://a.dev/x))."),
+        (
+            "Fast【https://a.dev/x; https://bad.dev, https://b.dev】",
+            "Fast ([Source](https://a.dev/x), [Source](https://b.dev))",
+        ),
+        ("Fast【source:https://bad.dev/x】.", "Fast."),
+        ("Fast【3†L10-L12】.", "Fast."),
+        ("【重要】読む", "【重要】読む"),
+        ("Use `【source:https://a.dev/x】`", "Use `【source:https://a.dev/x】`"),
+    ],
+)
+def test_lenticular_citations_become_links(text, expected):
+    assert keep_known_links(text, ["https://a.dev/x", "https://b.dev"]) == expected
+
+
 def test_unknown_links_are_unlinked_outside_code():
     text = (
         "See [good](https://a.example/x) and [bad](https://b.example/y), https://b.example/z. "
