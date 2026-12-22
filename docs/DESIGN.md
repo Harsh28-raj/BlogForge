@@ -35,10 +35,27 @@ Left aligned and asymmetric. Rules and alignment do the grouping; use a card onl
 
 ## Motion
 
-- One orchestrated moment on the landing hero: a headline cast from hot to cool. No fade-up on every scroll section.
-- In the app, motion only reports state: heat, cool, lock, reorder.
-- Transform, opacity and colour only. Micro 150-200ms, transitions 250-350ms, cooling about 900ms. Exits are faster than entrances.
-- `prefers-reduced-motion`: no travel or glow pulse; states change at once and remain distinguishable.
+The owner asked for a visibly animated product. Motion is generous, but every piece belongs to the foundry: metal pours, heats, casts, stamps, locks and cools. If a movement cannot be named with one of those verbs, leave it out.
+
+**Landing**
+- Hero: molten metal pours into the headline letter by letter, sparks leave the pour, and the letters cool to ink. The cast can be replayed. Pointer movement warms nearby letters, which then cool.
+- Pipeline: one pinned, scroll-driven sequence. A topic travels through the real stages, splits into parallel slugs, and locks into a finished page. Scrolling back reverses it.
+- Sample article: lines set themselves into the page as it enters.
+
+**App**
+- Submitting a topic: the topic text becomes the first slug of the casting view, as a shared element transition.
+- Casting view: slugs drop into the frame with weight, shimmer with heat while writing, throw a few sparks when a section finishes, then cool and lock with a small settle. Sources arrive as type sorts sliding into a tray. The stage rail fills like a channel of metal.
+- Completion: the frame unlocks and the slugs become the article in place. This is the biggest moment in the app and plays once per run.
+- Library: covers and titles carry into the article page. Filtering reorders with layout animation. New items stamp in.
+- Insights: bars are poured from the baseline and numbers roll to their value, once.
+- Controls: buttons press down like a key and the primary one warms on hover. Dialogs, menus, tabs, toasts and theme changes all have a designed transition.
+
+**Rules**
+- Micro 120-200ms, transitions 250-450ms, cooling 900-1400ms, hero up to 2.5s. Springs for weight, ease-out for heat. Exits are faster than entrances.
+- Never delay a task: input works during every animation, and nothing blocks reading or typing. The article itself stays still while it is being read.
+- Animate transform, opacity, clip-path and colour. Particles use one small canvas, capped, paused when offscreen or when the tab is hidden. Target 60fps on a mid-range laptop.
+- No generic fade-up on every section, no looping decoration on finished content, no scroll hijacking.
+- `prefers-reduced-motion` or the in-app setting: no travel, particles, pinning or pulse. States change at once and remain distinguishable.
 
 ## Voice
 
