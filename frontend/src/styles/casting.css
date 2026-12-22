@@ -1,0 +1,161 @@
+/* A slug is one cast line of metal. data-heat: cold (waiting), hot (being written), cool (set), dead (stopped).
+   Only colour, opacity and transform change between states. */
+.slug {
+  position: relative;
+  isolation: isolate;
+  border-radius: 2px;
+  background-color: var(--slug);
+  color: var(--ink);
+  transition:
+    background-color 200ms ease-out,
+    color 200ms ease-out,
+    transform 300ms var(--ease-out);
+}
+/* The bevel, and the nick a compositor feels for along one edge. */
+.slug::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 0 var(--slug-high),
+    inset 0 -2px 0 var(--slug-low);
+  background: linear-gradient(var(--slug-low), var(--slug-low)) 0 1.05rem / 4px
+    0.8rem no-repeat;
+  transition: opacity 900ms ease-out;
+}
+/* The glow is a separate layer so that pulsing it never repaints text. */
+.slug::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 36px 4px var(--molten);
+  opacity: 0;
+  transition: opacity 900ms ease-out;
+}
+.slug[data-heat="hot"] {
+  background-color: var(--molten);
+  color: var(--molten-ink);
+}
+.slug[data-heat="hot"]::before {
+  --slug-high: var(--molten-high);
+  --slug-low: color-mix(in srgb, var(--molten) 72%, black);
+}
+.slug[data-heat="hot"]::after {
+  opacity: 0.55;
+  animation: glow 1.8s ease-in-out infinite alternate;
+}
+@keyframes glow {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+/* Too small for a nick. */
+.slug-small::before {
+  background: none;
+}
+/* Labels that turn grey or green once set wait until the metal behind them has cooled. */
+.slug[data-heat="cool"] .cools {
+  transition: color 300ms ease-out 550ms;
+}
+.slug[data-heat="cool"] {
+  background-color: var(--sheet);
+  transition:
+    background-color 900ms ease-out,
+    color 500ms ease-out,
+    transform 300ms var(--ease-out) 500ms;
+}
+.slug[data-heat="cool"]::before {
+  opacity: 0;
+}
+.slug[data-heat="dead"]::before {
+  opacity: 0.5;
+}
+
+/* Unset slugs stand slightly proud of the page and slide home when they lock. */
+.forme .slug[data-heat="cold"],
+.forme .slug[data-heat="hot"] {
+  transform: translateX(6px);
+}
+.forme {
+  background: var(--sheet);
+  border: 10px solid var(--slug);
+  border-radius: 2px;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 0 0 1px var(--slug-low);
+}
+/* The newest words arrive hottest. The text itself stays ink so it is always readable. */
+.hot-text {
+  animation: hot-text 550ms ease-out both;
+  border-radius: 2px;
+  box-decoration-break: clone;
+}
+@keyframes hot-text {
+  from {
+    background-color: var(--molten-high);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.set-text {
+  animation: set-text 500ms ease-out 200ms both;
+}
+@keyframes set-text {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The one orchestrated moment on the landing page: three lines cast hot, cooling in turn into metal. */
+.cast-line {
+  animation:
+    cast-cool 1100ms ease-out both,
+    cast-lock 420ms var(--ease-out) both;
+  animation-delay:
+    calc(500ms + var(--i) * 420ms), calc(1100ms + var(--i) * 420ms);
+}
+.cast-line::after {
+  animation: cast-glow 1100ms ease-out both;
+  animation-delay: calc(500ms + var(--i) * 420ms);
+}
+@keyframes cast-cool {
+  from {
+    background-color: var(--molten);
+    color: var(--molten-ink);
+  }
+  45% {
+    color: var(--molten-ink);
+  }
+}
+.cast-line::before {
+  animation: cast-bevel 1100ms ease-out both;
+  animation-delay: calc(500ms + var(--i) * 420ms);
+}
+@keyframes cast-bevel {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cast-glow {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes cast-lock {
+  from {
+    transform: translateX(14px);
+  }
+}

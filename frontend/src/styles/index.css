@@ -1,0 +1,144 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./casting.css";
+@import "./article.css";
+@import "./print.css";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-bg: var(--bg);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-lead: var(--lead);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-slug: var(--slug);
+  --color-molten: var(--molten);
+  --color-molten-ink: var(--molten-ink);
+  --color-molten-text: var(--molten-text);
+  --color-cooled: var(--cooled);
+  --color-danger: var(--danger);
+  --font-sans: "Public Sans Variable", system-ui, sans-serif;
+  --font-display: "Libre Bodoni Variable", "Bodoni MT", Didot, Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --radius-metal: 2px;
+  --radius-control: 6px;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 6rem;
+  }
+  body {
+    min-height: 100dvh;
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  /* Route changes move focus here for screen readers; it is not a control. */
+  h1:focus,
+  main:focus {
+    outline: none;
+  }
+  ::selection {
+    background: var(--ink);
+    color: var(--sheet);
+  }
+}
+
+/* Native dialogs: the browser supplies the focus trap, Escape and inert background. */
+@layer components {
+  dialog.sheet {
+    margin: auto;
+    width: calc(100vw - 1.5rem);
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--sheet);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+    max-height: calc(100dvh - 1.5rem);
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+      opacity 160ms ease-in,
+      transform 160ms ease-in,
+      overlay 160ms allow-discrete,
+      display 160ms allow-discrete;
+  }
+  dialog.sheet[open] {
+    opacity: 1;
+    transform: none;
+    transition-duration: 260ms;
+    transition-timing-function: var(--ease-out);
+  }
+  @starting-style {
+    dialog.sheet[open] {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  dialog.sheet::backdrop {
+    background: var(--scrim);
+  }
+  dialog.sheet[data-side="right"] {
+    margin: 0 0 0 auto;
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    border-width: 0 0 0 1px;
+  }
+}
+html:has(dialog.sheet[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.breathe {
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+@keyframes breathe {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* One switch for the OS setting and the in-app one: see public/theme-init.js. */
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after,
+:root[data-motion="reduced"] *::backdrop {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
