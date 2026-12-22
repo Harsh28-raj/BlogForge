@@ -101,6 +101,13 @@ if ($runFrontend) {
     if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
         throw 'Node.js was not found. Install the LTS version from https://nodejs.org and run this script again.'
     }
+    # Keep in step with "engines" in frontend/package.json.
+    $node = [version]((& node --version).TrimStart('v'))
+    $nodeOk = ($node.Major -eq 22 -and $node -ge [version]'22.22.2') -or
+              ($node.Major -eq 24 -and $node -ge [version]'24.15.0') -or ($node.Major -ge 26)
+    if (-not $nodeOk) {
+        throw "Node.js $node is not supported. Install the current LTS version from https://nodejs.org."
+    }
     $lock = Join-Path $frontend 'package-lock.json'
     $lockStamp = Join-Path $frontend 'node_modules\.package-lock.hash'
     if (Test-Stale $lock $lockStamp) {
