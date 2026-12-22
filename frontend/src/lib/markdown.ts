@@ -60,11 +60,16 @@ export function splitTitle(markdown: string): { title: string | null; body: stri
 }
 export const joinTitle = (title: string, body: string) => `# ${title.trim()}\n\n${body.replace(/^\s+/, "")}`;
 
+/** Length of the heading line a section starts with, if any. The slug already shows that title. */
+export const headingLength = (markdown: string) => /^\s*#{1,6}[^\n]*\n*/.exec(markdown)?.[0].length ?? 0;
+
 /** Readable text for a half-written section, where a real parse would flicker with every token. */
 export function plainText(markdown: string): string {
   return markdown
     .replace(/^\s*#{1,6}[^\n]*\n+/, "")
     .replace(/^[ \t]*(```|~~~)[^\n]*$/gm, "")
+    .replace(/^[ \t]*\|[-:| \t]*$/gm, "")
+    .replace(/^[ \t]*\|.*$/gm, (row) => row.replace(/\|/g, " ").trim())
     .replace(/^#{1,6}[ \t]+/gm, "")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")

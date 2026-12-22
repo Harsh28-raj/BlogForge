@@ -4,6 +4,7 @@ import { api } from "@/lib/api/blogs";
 import { ApiError } from "@/lib/api/client";
 import { useInvalidateBlogs } from "@/lib/api/queries";
 import type { CreateBlog } from "@/lib/api/types";
+import { canTransition } from "@/lib/view-transition";
 import { getWorkspaceId } from "@/lib/workspace";
 
 const WAKE_LIMIT = 90_000;
@@ -37,7 +38,8 @@ export function useCreateBlog() {
     onSuccess: (blog) => {
       client.setQueryData([getWorkspaceId(), "blogs", "detail", blog.id], blog);
       invalidate();
-      void navigate(`/app/blogs/${blog.id}`);
+      // The topic field and the first slug share a name, so one turns into the other.
+      void navigate(`/app/blogs/${blog.id}`, { viewTransition: canTransition() });
     },
   });
 }

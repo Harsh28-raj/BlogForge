@@ -4,7 +4,6 @@ import { NotFound } from "./components/layout/NotFound";
 import { RootLayout } from "./components/layout/RootLayout";
 import { RouteError } from "./components/layout/RouteError";
 import { RouteFallback } from "./components/layout/RouteFallback";
-import { Landing } from "./features/landing/Landing";
 
 export const routes: RouteObject[] = [
   {
@@ -12,7 +11,7 @@ export const routes: RouteObject[] = [
     errorElement: <RouteError />,
     HydrateFallback: RouteFallback,
     children: [
-      { path: "/", element: <Landing /> },
+      { path: "/", lazy: async () => ({ Component: (await import("./features/landing/Landing")).Landing }) },
       {
         path: "/app",
         element: <AppShell />,

@@ -1,15 +1,51 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { resolveAsset } from "@/lib/api/client";
 import type { Blog } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { plural, shortDate } from "@/lib/format";
+import { DUR } from "@/lib/motion";
 import { headings, splitTitle } from "@/lib/markdown";
+import { CARRY, canTransition, headingName, imageName } from "@/lib/view-transition";
 import { Markdown } from "./Markdown";
 import { SidePanel } from "./SidePanel";
 
-export function ArticleView({ blog }: { blog: Blog }) {
+export function ArticleView({ blog, arriving }: { blog: Blog; /** The run that made it has just finished on this screen. */ arriving: boolean }) {
   const { body } = useMemo(() => splitTitle(blog.markdown), [blog.markdown]);
   const contents = useMemo(() => headings(body).filter((h) => h.depth === 2 || h.depth === 3), [body]);
   const article = useRef<HTMLElement>(null);
+
+  // For the length of the transition, headings and figures take the names of the slugs they were
+  // cast from. A layout effect runs before the browser photographs the new page.
+  useLayoutEffect(() => {
+    if (!arriving) return;
+    const named: HTMLElement[] = [];
+    const name = (element: HTMLElement, value: string, kind?: string) => {
+      element.style.viewTransitionName = value;
+      if (kind) element.style.setProperty("view-transition-class", kind);
+      named.push(element);
+    };
+    article.current?.querySelectorAll<HTMLElement>(".article h2").forEach((heading, i) => {
+      heading.style.width = "fit-content";
+      name(heading, headingName(i), "slug-heading");
+    });
+    for (const { id } of blog.images) {
+      const image = article.current?.querySelector<HTMLElement>(`.article img[src$="${CSS.escape(id)}"]`);
+      if (image) name(image, imageName(id));
+    }
+    const release = () =>
+      named.forEach((element) => {
+        element.style.removeProperty("view-transition-name");
+        element.style.removeProperty("view-transition-class");
+        element.style.removeProperty("width");
+      });
+    const timer = setTimeout(release, DUR.become * 2000);
+    return () => {
+      clearTimeout(timer);
+      release();
+    };
+    // Only on arrival: later edits must not name anything.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arriving]);
 
   return (
     <>
@@ -24,10 +60,15 @@ export function ArticleView({ blog }: { blog: Blog }) {
         <article
           ref={article}
           data-article
-          className="print-plain min-w-0 border border-line bg-sheet px-4 py-8 sm:px-8 md:px-12 md:py-14"
+          className={cx("print-plain min-w-0 border border-line bg-sheet px-4 py-8 sm:px-8 md:px-12 md:py-14", arriving && !canTransition() && "set-text")}
+          style={{ viewTransitionName: CARRY.sheet }}
         >
           <div className="mx-auto max-w-[68ch]">
-            <h1 dir="auto" className="font-display text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.01em] md:text-5xl md:leading-[1.08]">{blog.title}</h1>
+            <ArticleCover url={blog.cover_url} />
+            <h1
+              dir="auto"
+              style={{ viewTransitionName: CARRY.title }}
+              className="w-fit font-display text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.01em] md:text-5xl md:leading-[1.08]">{blog.title}</h1>
             <p className="mt-5 flex flex-wrap gap-x-5 gap-y-1 border-b border-line pb-5 text-[0.9375rem] text-lead">
               <span>{shortDate(blog.created_at)}</span>
               <span>{blog.reading_minutes} min read</span>
@@ -52,6 +93,21 @@ export function ArticleView({ blog }: { blog: Blog }) {
         </aside>
       </div>
     </>
+  );
+}
+
+/** The first picture as a masthead. It is what carries over from the library, and the figure in the text keeps its caption. */
+export function ArticleCover({ url }: { url: string | null }) {
+  const [broken, setBroken] = useState(false);
+  if (!url || broken) return null;
+  return (
+    <img
+      src={resolveAsset(url)}
+      alt=""
+      className="no-print mb-8 aspect-[4/1] w-full rounded-metal bg-slug object-cover max-sm:aspect-[5/2]"
+      style={{ viewTransitionName: CARRY.cover }}
+      onError={() => setBroken(true)}
+    />
   );
 }
 

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./casting.css";
+@import "./transitions.css";
 @import "./article.css";
 @import "./print.css";
 

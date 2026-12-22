@@ -11,6 +11,7 @@ import { cx } from "@/lib/cx";
 import { duration, todayIso } from "@/lib/format";
 import { KIND_LABEL, LENGTH_LABEL, RESEARCH_LABEL, TONE_LABEL } from "@/lib/labels";
 import { usePageTitle } from "@/lib/page";
+import { CARRY } from "@/lib/view-transition";
 import { STARTERS, TOPIC_MAX, topicError } from "./topic";
 import { useCreateBlog } from "./useCreateBlog";
 
@@ -101,6 +102,7 @@ export function Composer() {
                 {...props}
                 rows={3}
                 value={values.topic}
+                style={create.isPending || create.isSuccess ? { viewTransitionName: CARRY.title } : undefined}
                 className={cx(inputClass, "resize-y text-lg leading-snug")}
                 onChange={(event) => set("topic", event.target.value)}
               />

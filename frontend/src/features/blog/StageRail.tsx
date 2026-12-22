@@ -24,7 +24,7 @@ export function Elapsed({ since }: { since: string }) {
 export function StageRail({ stages, running }: { stages: StageInfo[]; running: boolean }) {
   return (
     <ol aria-label="Stages" className="grid grid-cols-7 gap-1 lg:flex lg:flex-col lg:gap-0">
-      {stages.map(({ stage, state, started_at, finished_at }) => {
+      {stages.map(({ stage, state, started_at, finished_at }, i) => {
         const stopped = state === "active" && !running;
         const words = stopped ? "stopped" : { pending: "waiting", active: "in progress", done: "finished", skipped: "skipped" }[state];
         const took = state === "done" && started_at && finished_at ? Date.parse(finished_at) - Date.parse(started_at) : null;
@@ -32,8 +32,17 @@ export function StageRail({ stages, running }: { stages: StageInfo[]; running: b
           <li
             key={stage}
             aria-current={state === "active" && running ? "step" : undefined}
-            className="flex flex-col gap-1.5 lg:min-h-11 lg:flex-row lg:items-center lg:gap-3"
+            className="relative flex flex-col gap-1.5 lg:min-h-11 lg:flex-row lg:items-center lg:gap-3"
           >
+            {i < stages.length - 1 && (
+              <span
+                aria-hidden
+                className="channel top-8.5 left-2.5 h-5 w-1 max-lg:hidden"
+                data-flow={state === "done" || state === "skipped" ? "full" : state === "active" && running ? "part" : "none"}
+              >
+                <span />
+              </span>
+            )}
             <span
               aria-hidden
               className={cx(
@@ -44,6 +53,7 @@ export function StageRail({ stages, running }: { stages: StageInfo[]; running: b
               )}
               data-heat={state === "active" && running ? "hot" : state === "done" ? "cool" : "cold"}
             >
+              <span className="slug-heat" />
               {state === "done" && <Check className="size-4 text-cooled" />}
               {state === "skipped" && <Minus className="size-4" />}
               {stopped && <X className="size-4" />}

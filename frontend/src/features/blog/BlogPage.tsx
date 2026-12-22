@@ -1,8 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCopy, PanelRight, PenLine, RotateCcw, Sparkles, Square, Star, Trash2 } from "lucide-react";
-import { AnimatePresence } from "motion/react";
-import * as m from "motion/react-m";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
@@ -13,9 +11,11 @@ import { useBlogKey, useDeleteBlog, useFavorite, useInvalidateBlogs } from "@/li
 import type { Blog } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { STAGE_DOING } from "@/lib/labels";
+import { DUR } from "@/lib/motion";
 import { usePageTitle } from "@/lib/page";
 import { currentStage } from "@/lib/run-state";
 import { toast } from "@/lib/toast";
+import { canTransition, transition } from "@/lib/view-transition";
 import { ArticleView } from "./ArticleView";
 import { CastingView } from "./CastingView";
 import { copyText } from "./copy";
@@ -38,6 +38,7 @@ function BlogScreen({ id }: { id: string }) {
   const [params, setParams] = useSearchParams();
   const editing = params.get("edit") === "1" && blog?.status === "completed";
   const stage = blog && active ? currentStage(blog) : null;
+  const phase = useCompletion(active, blog?.status === "completed");
   usePageTitle(blog && (active ? `Writing: ${blog.title || blog.topic}` : blog.title || blog.topic));
 
   if (!blog) {
@@ -84,7 +85,7 @@ function BlogScreen({ id }: { id: string }) {
   const finished = blog.status === "completed";
   return (
     <div className="print-plain px-4 md:px-8">
-      <Toolbar blog={blog} active={active} onEdit={() => edit(true)} />
+      <Toolbar blog={blog} active={active} stamped={phase !== "rest"} onEdit={() => edit(true)} />
       {/* The one live region of a run: stages only, never the text being written. */}
       <p role="status" className="sr-only">
         {active && (stage ? STAGE_DOING[stage] : "Waiting to start")}
@@ -95,22 +96,50 @@ function BlogScreen({ id }: { id: string }) {
         </p>
       )}
       {(blog.status === "failed" || blog.status === "cancelled") && <Stopped blog={blog} />}
-      <AnimatePresence mode="wait" initial={false}>
-        <m.div
-          key={finished ? "article" : "casting"}
-          className="print-plain"
-          initial={{ opacity: 0, scale: 0.99 }}
-          animate={{ opacity: 1, scale: 1, transition: { duration: 0.35, ease: [0.2, 0.7, 0.2, 1] }, transitionEnd: { transform: "none" } }}
-          exit={{ opacity: 0, transition: { duration: 0.2 } }}
-        >
-          {finished ? <ArticleView blog={blog} /> : <CastingView blog={blog} hot={hot} log={log} running={active} />}
-        </m.div>
-      </AnimatePresence>
+      {finished && (phase === "rest" || phase === "arrived") ? (
+        <ArticleView blog={blog} arriving={phase === "arrived"} />
+      ) : (
+        <CastingView blog={blog} hot={hot} log={log} running={active} unlocked={phase === "unlocking"} />
+      )}
     </div>
   );
 }
 
-function Toolbar({ blog, active, onEdit }: { blog: Blog; active: boolean; onEdit: () => void }) {
+type Phase = "rest" | "casting" | "unlocking" | "arrived";
+/** Lets the last slug cool before the frame opens. */
+const LAST_LOOK = 0.45;
+
+/**
+ * The moment a watched run finishes: the frame unlocks, then the slugs become the article in place.
+ * A blog that was already finished when opened stays at rest, so this plays once per run.
+ */
+function useCompletion(active: boolean, finished: boolean): Phase {
+  const [phase, setPhase] = useState<Phase>("rest");
+  if (active && phase !== "casting") setPhase("casting");
+  const watched = phase === "casting" || phase === "unlocking";
+
+  useEffect(() => {
+    if (!finished || !watched) return;
+    if (!canTransition()) {
+      const timer = setTimeout(() => setPhase("arrived"));
+      return () => clearTimeout(timer);
+    }
+    let finish = () => {};
+    const path = location.pathname;
+    const open = setTimeout(() => setPhase("unlocking"), LAST_LOOK * 1000);
+    const become = setTimeout(() => (finish = transition("become", () => setPhase("arrived"))), (LAST_LOOK + DUR.unlock) * 1000);
+    return () => {
+      clearTimeout(open);
+      clearTimeout(become);
+      // This cleanup also runs when `watched` turns false, which is the moment itself. Only leaving
+      // the page cuts it short, so the next screen is never held up.
+      if (location.pathname !== path) finish();
+    };
+  }, [finished, watched]);
+  return phase;
+}
+
+function Toolbar({ blog, active, stamped, onEdit }: { blog: Blog; active: boolean; stamped: boolean; onEdit: () => void }) {
   const client = useQueryClient();
   const key = useBlogKey(blog.id);
   const navigate = useNavigate();
@@ -139,7 +168,9 @@ function Toolbar({ blog, active, onEdit }: { blog: Blog; active: boolean; onEdit
   return (
     <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
       <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 max-sm:flex-1">
-        <StatusBadge status={blog.status} />
+        <span key={blog.status} className={cx("inline-flex", stamped && "stamp")}>
+          <StatusBadge status={blog.status} />
+        </span>
         {blog.demo && <DemoTag />}
         {active && (
           <p className="text-[0.9375rem] max-sm:basis-full">

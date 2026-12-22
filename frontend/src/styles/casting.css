@@ -1,15 +1,13 @@
 /* A slug is one cast line of metal. data-heat: cold (waiting), hot (being written), cool (set), dead (stopped).
-   Only colour, opacity and transform change between states. */
+   Heat is a separate molten layer (.slug-heat) over the resting colour: it is poured in with clip-path
+   and cools by fading, so a running page only ever animates clip-path, opacity, transform and colour. */
 .slug {
   position: relative;
   isolation: isolate;
   border-radius: 2px;
   background-color: var(--slug);
   color: var(--ink);
-  transition:
-    background-color 200ms ease-out,
-    color 200ms ease-out,
-    transform 300ms var(--ease-out);
+  transition: color var(--t-micro) ease-out;
 }
 /* The bevel, and the nick a compositor feels for along one edge. */
 .slug::before {
@@ -22,56 +20,94 @@
   box-shadow:
     inset 0 1px 0 var(--slug-high),
     inset 0 -2px 0 var(--slug-low);
-  background: linear-gradient(var(--slug-low), var(--slug-low)) 0 1.05rem / 4px
-    0.8rem no-repeat;
-  transition: opacity 900ms ease-out;
-}
-/* The glow is a separate layer so that pulsing it never repaints text. */
-.slug::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow: 0 0 36px 4px var(--molten);
-  opacity: 0;
-  transition: opacity 900ms ease-out;
-}
-.slug[data-heat="hot"] {
-  background-color: var(--molten);
-  color: var(--molten-ink);
-}
-.slug[data-heat="hot"]::before {
-  --slug-high: var(--molten-high);
-  --slug-low: color-mix(in srgb, var(--molten) 72%, black);
-}
-.slug[data-heat="hot"]::after {
-  opacity: 0.55;
-  animation: glow 1.8s ease-in-out infinite alternate;
-}
-@keyframes glow {
-  from {
-    opacity: 0.25;
-  }
-  to {
-    opacity: 0.6;
-  }
+  background: linear-gradient(var(--slug-low), var(--slug-low)) 0 1.05rem / 4px 0.8rem no-repeat;
+  transition: opacity var(--t-cool) ease-out;
 }
 /* Too small for a nick. */
 .slug-small::before {
   background: none;
 }
-/* Labels that turn grey or green once set wait until the metal behind them has cooled. */
-.slug[data-heat="cool"] .cools {
-  transition: color 300ms ease-out 550ms;
+/* The glow never changes size, only opacity, so pulsing it does not repaint text. */
+.slug::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 36px 4px var(--molten);
+  opacity: 0;
+  transition: opacity var(--t-cool) ease-out;
+}
+
+.slug-heat {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--molten);
+  clip-path: inset(100% 0 0 0);
+  opacity: 0;
+  pointer-events: none;
+}
+/* Light moving over liquid metal. */
+.slug-heat::before {
+  content: "";
+  position: absolute;
+  inset: -20% -60%;
+  background: linear-gradient(105deg, transparent 38%, var(--molten-high) 50%, transparent 62%);
+  opacity: 0;
+}
+.slug-heat::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 1px 0 var(--molten-high),
+    inset 0 -2px 0 color-mix(in srgb, var(--molten) 72%, black);
+}
+
+.slug[data-heat="hot"] {
+  color: var(--molten-ink);
+}
+.slug[data-heat="hot"] > .slug-heat {
+  clip-path: inset(0);
+  opacity: 1;
+  transition: clip-path var(--t-pour) var(--e-pour);
+}
+.slug[data-heat="hot"] > .slug-heat::before {
+  opacity: 0.6;
+  animation: shimmer 2.6s linear infinite;
+}
+.slug[data-heat="hot"]::after {
+  opacity: 0.5;
+  animation: glow 1.7s ease-in-out infinite alternate;
+}
+@keyframes shimmer {
+  from {
+    transform: translateX(-42%);
+  }
+  to {
+    transform: translateX(42%);
+  }
+}
+@keyframes glow {
+  from {
+    opacity: 0.22;
+  }
+  to {
+    opacity: 0.6;
+  }
 }
 .slug[data-heat="cool"] {
   background-color: var(--sheet);
-  transition:
-    background-color 900ms ease-out,
-    color 500ms ease-out,
-    transform 300ms var(--ease-out) 500ms;
+  transition: color calc(var(--t-cool) * 0.5) ease-out;
+}
+.slug[data-heat="cool"] > .slug-heat {
+  clip-path: inset(0);
+  opacity: 0;
+  transition: opacity var(--t-cool) ease-out;
 }
 .slug[data-heat="cool"]::before {
   opacity: 0;
@@ -79,20 +115,67 @@
 .slug[data-heat="dead"]::before {
   opacity: 0.5;
 }
+/* Labels that turn grey or green once set wait until the metal behind them has cooled. */
+.slug[data-heat="cool"] .cools {
+  transition: color 300ms ease-out calc(var(--t-cool) * 0.5);
+}
 
-/* Unset slugs stand slightly proud of the page and slide home when they lock. */
-.forme .slug[data-heat="cold"],
-.forme .slug[data-heat="hot"] {
-  transform: translateX(6px);
-}
+/* The page-shaped frame. Its four bars are real elements so that it can come apart at the end. */
 .forme {
-  background: var(--sheet);
-  border: 10px solid var(--slug);
-  border-radius: 2px;
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    0 0 0 1px var(--slug-low);
+  position: relative;
+  padding: 10px;
 }
+.forme-sheet {
+  background: var(--sheet);
+  transition: transform var(--t-unlock) var(--e-heat);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.forme-bar {
+  position: absolute;
+  background: var(--slug);
+  box-shadow:
+    inset 0 1px 0 var(--slug-high),
+    inset 0 -1px 0 var(--slug-low);
+  transition:
+    transform var(--t-unlock) var(--e-exit),
+    opacity var(--t-unlock) var(--e-exit);
+}
+.forme-bar[data-side="top"] {
+  inset: 0 0 auto;
+  height: 10px;
+}
+.forme-bar[data-side="bottom"] {
+  inset: auto 0 0;
+  height: 10px;
+}
+.forme-bar[data-side="left"] {
+  inset: 10px auto 10px 0;
+  width: 10px;
+}
+.forme-bar[data-side="right"] {
+  inset: 10px 0 10px auto;
+  width: 10px;
+}
+/* Pressed for a moment, so that opening into the article reads as release. */
+.forme[data-unlocked="true"] > .forme-sheet {
+  transform: scale(0.975);
+}
+.forme[data-unlocked="true"] > .forme-bar {
+  opacity: 0;
+}
+.forme[data-unlocked="true"] > [data-side="top"] {
+  transform: translateY(-48px);
+}
+.forme[data-unlocked="true"] > [data-side="bottom"] {
+  transform: translateY(48px);
+}
+.forme[data-unlocked="true"] > [data-side="left"] {
+  transform: translateX(-48px);
+}
+.forme[data-unlocked="true"] > [data-side="right"] {
+  transform: translateX(48px);
+}
+
 /* The newest words arrive hottest. The text itself stays ink so it is always readable. */
 .hot-text {
   animation: hot-text 550ms ease-out both;
@@ -108,54 +191,74 @@
   }
 }
 .set-text {
-  animation: set-text 500ms ease-out 200ms both;
+  animation: set-text 450ms ease-out 180ms both;
 }
 @keyframes set-text {
   from {
     opacity: 0;
   }
 }
-
-/* The one orchestrated moment on the landing page: three lines cast hot, cooling in turn into metal. */
-.cast-line {
-  animation:
-    cast-cool 1100ms ease-out both,
-    cast-lock 420ms var(--ease-out) both;
-  animation-delay:
-    calc(500ms + var(--i) * 420ms), calc(1100ms + var(--i) * 420ms);
+/* A picture is pulled off the plate from the top down. */
+.pull {
+  animation: pull 700ms var(--e-pour) both;
 }
-.cast-line::after {
-  animation: cast-glow 1100ms ease-out both;
-  animation-delay: calc(500ms + var(--i) * 420ms);
-}
-@keyframes cast-cool {
+@keyframes pull {
   from {
-    background-color: var(--molten);
-    color: var(--molten-ink);
-  }
-  45% {
-    color: var(--molten-ink);
-  }
-}
-.cast-line::before {
-  animation: cast-bevel 1100ms ease-out both;
-  animation-delay: calc(500ms + var(--i) * 420ms);
-}
-@keyframes cast-bevel {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes cast-glow {
-  from {
-    opacity: 0.7;
+    clip-path: inset(0 0 100% 0);
   }
   to {
-    opacity: 0;
+    clip-path: inset(0);
   }
 }
-@keyframes cast-lock {
+
+/* A channel that metal runs down, one length per stage. */
+.channel {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--line);
+}
+.channel > span {
+  position: absolute;
+  inset: 0;
+  background: var(--molten);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition:
+    transform 500ms var(--e-pour),
+    background-color var(--t-cool) ease-out;
+}
+.channel[data-flow="part"] > span {
+  transform: scaleY(0.5);
+}
+.channel[data-flow="full"] > span {
+  background: var(--lead);
+  transform: none;
+}
+
+/* Bars and pictures poured up from a baseline. */
+.poured {
+  animation: poured 620ms var(--e-pour) both;
+}
+@keyframes poured {
   from {
-    transform: translateX(14px);
+    clip-path: inset(100% 0 0 0);
+  }
+}
+
+/* A compositor's tray: a lip on two sides that sorts slide against. */
+.tray {
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--slug-low);
+  border-bottom: 4px solid var(--slug-low);
+}
+/* A status changing under your eyes lands like a stamp. */
+.stamp {
+  animation: stamp 260ms var(--e-heat) both;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.35) rotate(-3deg);
   }
 }

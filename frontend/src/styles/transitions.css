@@ -1,0 +1,71 @@
+/* View transitions. Names are assigned in components; data-transition on the root says which moment
+   is playing. Content under a transition stays usable: the snapshots never catch the pointer. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: var(--t-carry);
+  animation-timing-function: var(--e-heat);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--t-carry);
+}
+/* The new page fades in over the old one. Cross-fading both would flash the background through. */
+::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation-duration: var(--t-micro);
+  mix-blend-mode: normal;
+}
+/* Titles and pictures scale as one object instead of stretching to the new box. */
+::view-transition-old(blog-cover),
+::view-transition-new(blog-cover) {
+  height: 100%;
+  object-fit: cover;
+}
+::view-transition-group(blog-title) {
+  z-index: 2;
+}
+
+/* The run becomes the article: the biggest moment in the app. */
+:root[data-transition="become"]::view-transition-group(*) {
+  animation-duration: var(--t-become);
+}
+:root[data-transition="become"]::view-transition-old(*),
+:root[data-transition="become"]::view-transition-new(*) {
+  animation-duration: calc(var(--t-become) * 0.6);
+}
+:root[data-transition="become"]::view-transition-old(root) {
+  animation: none;
+}
+/* The masthead is pulled in after the title has passed. */
+:root[data-transition="become"]::view-transition-new(blog-cover) {
+  animation: pull 420ms var(--e-pour) calc(var(--t-become) * 0.55) both;
+}
+:root[data-transition="become"]::view-transition-group(.slug-heading) {
+  z-index: 1;
+}
+
+/* A theme change spreads from the control that caused it, like heat through metal. */
+:root[data-transition="theme"]::view-transition-old(root) {
+  animation: none;
+}
+:root[data-transition="theme"]::view-transition-new(root) {
+  animation: theme-spread 480ms var(--e-pour) both;
+}
+@keyframes theme-spread {
+  from {
+    clip-path: circle(0 at var(--from-x, 100%) var(--from-y, 0));
+  }
+  to {
+    clip-path: circle(150vmax at var(--from-x, 100%) var(--from-y, 0));
+  }
+}
+:root[data-motion="reduced"]::view-transition-group(*),
+:root[data-motion="reduced"]::view-transition-old(*),
+:root[data-motion="reduced"]::view-transition-new(*) {
+  animation: none !important;
+}

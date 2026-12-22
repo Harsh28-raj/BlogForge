@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { FieldError } from "@/components/ui/Field";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { CARRY } from "@/lib/view-transition";
 import { STARTERS, topicError } from "../composer/topic";
 import { useCreateBlog } from "../composer/useCreateBlog";
 
@@ -33,6 +34,7 @@ export function TopicForm() {
       <div className="mt-2 rounded-control border border-control bg-sheet p-1.5 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ink">
         <textarea
           id={id}
+          style={create.isPending || create.isSuccess ? { viewTransitionName: CARRY.title } : undefined}
           rows={2}
           value={topic}
           aria-invalid={error ? true : undefined}
