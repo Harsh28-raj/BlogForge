@@ -55,6 +55,8 @@ def create_blog(session: Session, workspace_id: str, payload: CreateBlog, demo: 
 
 def get_blog(session: Session, workspace_id: str, blog_id: str, *, lock: bool = False) -> BlogRow | None:
     """`lock` holds the row until commit on Postgres, so another instance cannot change it meanwhile."""
+    if "\x00" in blog_id:  # Postgres rejects the query outright
+        return None
     query = select(BlogRow).where(BlogRow.id == blog_id, BlogRow.workspace_id == workspace_id)
     return session.scalar(query.with_for_update() if lock else query)
 
@@ -168,7 +170,7 @@ def delete_images(session: Session, blog_id: str) -> None:
 
 
 def get_image(session: Session, image_id: str) -> ImageRow | None:
-    return session.get(ImageRow, image_id)
+    return None if "\x00" in image_id else session.get(ImageRow, image_id)
 
 
 def get_images(session: Session, blog_id: str, image_ids: Iterable[str]) -> dict[str, ImageRow]:

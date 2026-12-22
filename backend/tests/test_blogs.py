@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
+import time
 import uuid
 
 import pytest
 
+from app.db import repository as repo
 from app.db.models import BlogRow, ImageRow
 from app.db.session import Database
 from app.schemas.blog import STAGES
+from app.services.events import LiveRun, Subscription
 from tests.conftest import BASE
 
 SUMMARY = {
@@ -401,3 +405,35 @@ def test_unknown_routes_use_the_error_shape(api):
     assert response.status_code == 404 and error_code(response) == "not_found"
     assert error_code(api.client.put(f"{BASE}/blogs")) == "validation_error"
     assert re.fullmatch(r"[0-9a-f]{16}", response.headers["x-request-id"])
+
+
+def test_leaving_a_stream_does_not_wait_for_a_database_write():
+    async def scenario() -> LiveRun:
+        run = LiveRun("blog", "run")
+        subscription = Subscription(asyncio.get_running_loop())
+        run.subscribers.append(subscription)
+        locked, release = threading.Event(), threading.Event()
+
+        def write() -> None:
+            with run.lock:
+                locked.set()
+                release.wait(5)
+
+        writer = threading.Thread(target=write)
+        writer.start()
+        assert locked.wait(5)
+        started = time.monotonic()
+        run.unsubscribe(subscription)
+        run.unsubscribe(subscription)
+        elapsed = time.monotonic() - started
+        release.set()
+        writer.join()
+        assert elapsed < 1
+        return run
+
+    assert asyncio.run(scenario()).subscribers == []
+
+
+def test_ids_with_a_null_byte_never_reach_the_database():
+    assert repo.get_blog(None, "workspace", "a\x00b") is None
+    assert repo.get_image(None, "a\x00b") is None

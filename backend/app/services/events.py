@@ -7,6 +7,7 @@ that run's lock. This is what makes "snapshot, then live events" free of gaps an
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import threading
 from dataclasses import dataclass, field
@@ -79,7 +80,7 @@ class LiveRun:
                 return
             self.last_id += 1
             event = Event(self.last_id, event_type, to_json(data))
-            for subscriber in self.subscribers:
+            for subscriber in tuple(self.subscribers):
                 subscriber.push(event)
             if event_type in TERMINAL_EVENTS:
                 self.closed = True
@@ -88,13 +89,14 @@ class LiveRun:
         with self.lock:
             if not self.closed:
                 self.closed = True
-                for subscriber in self.subscribers:
+                for subscriber in tuple(self.subscribers):
                     subscriber.push(None)
 
     def unsubscribe(self, subscription: Subscription) -> None:
-        with self.lock:
-            if subscription in self.subscribers:
-                self.subscribers.remove(subscription)
+        # Runs on the event loop, so it must not wait for the lock: a worker holds that while it writes
+        # to the database. Removing from a list is atomic, and publishers iterate over a copy.
+        with contextlib.suppress(ValueError):
+            self.subscribers.remove(subscription)
 
 
 class EventHub:
