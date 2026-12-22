@@ -1,0 +1,60 @@
+import { useEffect, useState } from "react";
+import { Check, Minus, X } from "lucide-react";
+import type { StageInfo } from "@/lib/api/types";
+import { cx } from "@/lib/cx";
+import { duration } from "@/lib/format";
+import { STAGE_LABEL } from "@/lib/labels";
+
+function useNow(enabled: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [enabled]);
+  return now;
+}
+
+export function Elapsed({ since }: { since: string }) {
+  const now = useNow(true);
+  return <span className="tabular-nums">{duration(now - Date.parse(since))}</span>;
+}
+
+/** The seven stages in order. A column beside the page on wide screens, a compact strip on narrow ones. */
+export function StageRail({ stages, running }: { stages: StageInfo[]; running: boolean }) {
+  return (
+    <ol aria-label="Stages" className="grid grid-cols-7 gap-1 lg:flex lg:flex-col lg:gap-0">
+      {stages.map(({ stage, state, started_at, finished_at }) => {
+        const stopped = state === "active" && !running;
+        const words = stopped ? "stopped" : { pending: "waiting", active: "in progress", done: "finished", skipped: "skipped" }[state];
+        const took = state === "done" && started_at && finished_at ? Date.parse(finished_at) - Date.parse(started_at) : null;
+        return (
+          <li
+            key={stage}
+            aria-current={state === "active" && running ? "step" : undefined}
+            className="flex flex-col gap-1.5 lg:min-h-11 lg:flex-row lg:items-center lg:gap-3"
+          >
+            <span
+              aria-hidden
+              className={cx(
+                "slug slug-small grid h-6 w-full place-items-center overflow-hidden lg:size-6",
+                state === "pending" && "opacity-60",
+                state === "skipped" && "opacity-60",
+                stopped && "text-danger",
+              )}
+              data-heat={state === "active" && running ? "hot" : state === "done" ? "cool" : "cold"}
+            >
+              {state === "done" && <Check className="size-4 text-cooled" />}
+              {state === "skipped" && <Minus className="size-4" />}
+              {stopped && <X className="size-4" />}
+            </span>
+            <span className={cx("text-[0.9375rem] max-lg:sr-only", state === "active" ? "font-semibold" : "text-lead")}>{STAGE_LABEL[stage]}</span>
+            <span className={cx("ml-auto text-sm text-lead tabular-nums max-lg:sr-only", took === null && state !== "skipped" && !stopped && "sr-only")}>
+              {took !== null ? duration(took) : words}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

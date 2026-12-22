@@ -1,0 +1,123 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Blog } from "@/lib/api/types";
+import { cx } from "@/lib/cx";
+import { plural, shortDate } from "@/lib/format";
+import { headings, splitTitle } from "@/lib/markdown";
+import { Markdown } from "./Markdown";
+import { SidePanel } from "./SidePanel";
+
+export function ArticleView({ blog }: { blog: Blog }) {
+  const { body } = useMemo(() => splitTitle(blog.markdown), [blog.markdown]);
+  const contents = useMemo(() => headings(body).filter((h) => h.depth === 2 || h.depth === 3), [body]);
+  const article = useRef<HTMLElement>(null);
+
+  return (
+    <>
+      <ReadingProgress target={article} />
+      <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[12.5rem_minmax(0,1fr)_21rem]">
+        <nav aria-label="Contents" className="no-print max-xl:hidden">
+          <div className="sticky top-22 max-h-[calc(100dvh-7rem)] overflow-y-auto">
+            <h2 className="font-semibold">Contents</h2>
+            <Contents items={contents} />
+          </div>
+        </nav>
+        <article
+          ref={article}
+          data-article
+          className="print-plain min-w-0 border border-line bg-sheet px-4 py-8 sm:px-8 md:px-12 md:py-14"
+        >
+          <div className="mx-auto max-w-[68ch]">
+            <h1 dir="auto" className="font-display text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.01em] md:text-5xl md:leading-[1.08]">{blog.title}</h1>
+            <p className="mt-5 flex flex-wrap gap-x-5 gap-y-1 border-b border-line pb-5 text-[0.9375rem] text-lead">
+              <span>{shortDate(blog.created_at)}</span>
+              <span>{blog.reading_minutes} min read</span>
+              <span>{plural(blog.word_count, "word")}</span>
+              {blog.evidence.length > 0 && <span>{plural(blog.evidence.length, "source")}</span>}
+            </p>
+            {contents.length > 2 && (
+              <details className="no-print mt-5 border-b border-line pb-3 xl:hidden">
+                <summary className="min-h-11 content-center font-semibold">Contents</summary>
+                <Contents items={contents} />
+              </details>
+            )}
+            <div className="mt-8">
+              <Markdown>{body}</Markdown>
+            </div>
+          </div>
+        </article>
+        <aside aria-label="Blog details" className="no-print max-lg:hidden">
+          <div className="sticky top-22 max-h-[calc(100dvh-7rem)] overflow-y-auto pr-1">
+            <SidePanel blog={blog} />
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function Contents({ items }: { items: { id: string; text: string; depth: number }[] }) {
+  const [current, setCurrent] = useState<string | null>(null);
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((entry) => entry.isIntersecting);
+        if (visible) setCurrent(visible.target.id);
+      },
+      { rootMargin: "-80px 0px -70% 0px" },
+    );
+    for (const { id } of items) {
+      const element = document.getElementById(id);
+      if (element) observer.observe(element);
+    }
+    return () => observer.disconnect();
+  }, [items]);
+
+  return (
+    <ul className="mt-2 text-[0.9375rem]">
+      {items.map((item) => (
+        <li key={item.id}>
+          <a
+            href={`#${item.id}`}
+            aria-current={current === item.id ? "location" : undefined}
+            className={cx(
+              "block border-l-2 py-1.5 pr-2 leading-snug transition-colors duration-150 max-xl:py-2.5",
+              item.depth === 3 ? "pl-6" : "pl-3",
+              current === item.id ? "border-ink font-medium text-ink" : "border-line text-lead hover:text-ink",
+            )}
+          >
+            {item.text}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ReadingProgress({ target }: { target: React.RefObject<HTMLElement | null> }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const box = target.current?.getBoundingClientRect();
+      if (!box || !bar.current) return;
+      const distance = box.height - innerHeight;
+      const done = distance > 0 ? Math.min(Math.max(-box.top / distance, 0), 1) : 0;
+      bar.current.style.transform = `scaleX(${done})`;
+    };
+    const schedule = () => (frame ||= requestAnimationFrame(update));
+    addEventListener("scroll", schedule, { passive: true });
+    addEventListener("resize", schedule);
+    update();
+    return () => {
+      removeEventListener("scroll", schedule);
+      removeEventListener("resize", schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, [target]);
+  return (
+    <div aria-hidden className="no-print pointer-events-none fixed inset-x-0 top-0 z-30 h-1">
+      <div ref={bar} className="h-full origin-left bg-ink" style={{ transform: "scaleX(0)" }} />
+    </div>
+  );
+}
