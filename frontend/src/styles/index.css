@@ -178,6 +178,11 @@
 html:has(dialog.sheet[open]) {
   overflow: hidden;
   scrollbar-gutter: stable;
+  /* The empty gutter lies outside the backdrop, so the page itself is shaded to match. */
+  background: linear-gradient(var(--scrim), var(--scrim)), var(--bg);
+}
+html:has(dialog.sheet[open]) body {
+  background: var(--bg);
 }
 
 /* A quick load should not flash a placeholder. */

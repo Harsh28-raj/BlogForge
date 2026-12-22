@@ -28,6 +28,8 @@ interface SlugProps {
 
 /** Only the end of a long section is visible, so only the end is worth parsing on every frame. */
 const TAIL = 1400;
+/** Close enough for a number that changes ten times a second. */
+const roughWords = (markdown: string) => markdown.split(/\s+/).length - 1;
 const NONE: HotChunk[] = [];
 
 export const Slug = memo(function Slug({ section, hot = NONE, target, goal, running, index, drop, leaving, onRead, onSet }: SlugProps) {
@@ -50,7 +52,7 @@ export const Slug = memo(function Slug({ section, hot = NONE, target, goal, runn
     return text ? [{ id: chunk.id, text }] : [];
   });
   const visible = writing ? settled.slice(-TAIL) : settled.slice(0, TAIL);
-  const words = state === "done" ? section.word_count : countWords(markdown);
+  const words = state === "done" ? section.word_count : writing ? roughWords(markdown) : countWords(markdown);
   const long = markdown.length > 260;
 
   const element = useRef<HTMLElement>(null);

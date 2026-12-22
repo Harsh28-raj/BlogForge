@@ -434,7 +434,7 @@ async function handle(req, res) {
     if (/^klingon$/i.test(input.language ?? ""))
       throw new HttpError(422, "validation_error", "Check the highlighted fields.", { language: "This language is not supported." });
     if (mine.filter((b) => ["queued", "running"].includes(b.status)).length >= 2)
-      throw new HttpError(409, "conflict", "Two blogs are already being written. Wait for one to finish, or stop it.");
+      throw new HttpError(429, "rate_limited", "Two blogs are already being written. Wait for one to finish, or stop it.");
     const blog = blank(ws, {
       as_of: now().slice(0, 10),
       tone: "auto",
@@ -533,7 +533,7 @@ http
       const status = error.status ?? 500;
       if (!error.status) console.error(error);
       res
-        .writeHead(status, { ...CORS, "Content-Type": "application/json" })
+        .writeHead(status, { ...CORS, "Content-Type": "application/json", ...(status === 429 && { "Retry-After": "30" }) })
         .end(JSON.stringify({ error: { code: error.code ?? "internal_error", message: error.message, fields: error.fields ?? null } }));
     }),
   )

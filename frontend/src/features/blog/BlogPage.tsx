@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Activity, useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCopy, PanelRight, PenLine, RotateCcw, Sparkles, Square, Star, Trash2 } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -78,6 +78,7 @@ function BlogScreen({ id }: { id: string }) {
     );
 
   const finished = blog.status === "completed";
+  const settled = phase === "rest" || phase === "arrived";
   return (
     <div className="print-plain px-4 md:px-8">
       <Toolbar blog={blog} active={active} stamped={phase !== "rest"} onEdit={() => edit(true)} />
@@ -92,9 +93,13 @@ function BlogScreen({ id }: { id: string }) {
       )}
       {active && connection === "live" && heard !== null && <Quiet since={heard} />}
       {(blog.status === "failed" || blog.status === "cancelled") && <Stopped blog={blog} />}
-      {finished && (phase === "rest" || phase === "arrived") ? (
-        <ArticleView blog={blog} arriving={phase === "arrived"} />
-      ) : (
+      {/* While the last slug cools the article is already laid out, unseen, so the change itself is instant. */}
+      {finished && (
+        <Activity mode={settled ? "visible" : "hidden"}>
+          <ArticleView blog={blog} arriving={phase === "arrived"} />
+        </Activity>
+      )}
+      {!(finished && settled) && (
         <CastingView blog={blog} hot={hot} log={log} running={active} unlocked={phase === "unlocking"} />
       )}
     </div>

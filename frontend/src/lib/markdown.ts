@@ -71,6 +71,7 @@ export function plainText(markdown: string): string {
     .replace(/^[ \t]*\|[-:| \t]*$/gm, "")
     .replace(/^[ \t]*\|.*$/gm, (row) => row.replace(/\|/g, " ").trim())
     .replace(/^#{1,6}[ \t]+/gm, "")
+    .replace(/^[ \t]*>[ \t]?/gm, "")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/(\*\*|__|`)/g, "")

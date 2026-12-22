@@ -25,7 +25,7 @@ export default defineConfig({
       reuseExistingServer,
     },
     {
-      command: `npx vite build --logLevel warn --outDir ${BUNDLE} && npx vite preview --outDir ${BUNDLE} --port ${APP} --strictPort`,
+      command: `npx vite build --logLevel warn --outDir ${BUNDLE} && npx vite preview --outDir ${BUNDLE} --port ${APP} --strictPort --bypass-lock`,
       env: { VITE_API_BASE_URL: `http://localhost:${API}` },
       url: `http://localhost:${APP}`,
       timeout: 120_000,

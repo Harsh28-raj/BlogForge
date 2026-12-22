@@ -83,7 +83,7 @@ export function Composer() {
   const noResearch = config && !config.research_available;
   const noImages = config && !config.images_available;
   const knownFields = Object.keys(serverFields ?? {}).some((key) => key in values);
-  const limited = create.error instanceof ApiError && create.error.code === "rate_limited" ? create.error.retryAfter : null;
+  const limited = create.error instanceof ApiError && create.error.code === "rate_limited" ? (create.error.retryAfter ?? null) : null;
 
   return (
     <div className="px-4 pt-8 md:px-8 md:pt-12">
@@ -205,7 +205,8 @@ export function Composer() {
             <div role="alert" className="mt-6 border-l-4 border-danger bg-sheet p-4">
               <p>{errorMessage(create.error)}</p>
               {limited && <p className="text-lead">You can try again in {duration(limited * 1000)}.</p>}
-              {create.error instanceof ApiError && create.error.code === "conflict" && (
+              {/* A short wait means that too many are being written now. A long one is the daily limit. */}
+              {limited !== null && limited <= 60 && (
                 <ButtonLink to="/app?status=running" className="mt-3">
                   See running blogs
                 </ButtonLink>

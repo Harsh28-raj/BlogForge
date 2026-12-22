@@ -1,8 +1,11 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { toastStore } from "@/lib/toast";
 import { server } from "./server";
+
+// Screens are loaded on demand, which can take more than the default second on a busy machine.
+configure({ asyncUtilTimeout: 5000 });
 
 /* jsdom has no modal dialogs, media queries or observers. These cover only what the app relies on. */
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {

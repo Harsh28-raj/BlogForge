@@ -10,6 +10,8 @@ import { initRun, reduceRun } from "@/lib/run-state";
 import type { RunState } from "@/lib/run-state";
 import { toast } from "@/lib/toast";
 
+/** Text is drawn about ten times a second. Faster looks no different and costs slow machines their animations. */
+const DRAW_MS = 90;
 /** With no event for this long, a poll knows more than the stream does. */
 const SILENT_MS = 10_000;
 
@@ -42,15 +44,30 @@ export function useBlogRun(id: string) {
     let state = initRun(client.getQueryData<Blog>(detailKey)!);
     let queue: RunEvent[] = [];
     let frame = 0;
+    let timer = 0;
+    let drawn = 0;
 
-    // Deltas from several writers can arrive many times per frame; paint once.
+    // Several writers can send many deltas per frame. They are applied together, just before a paint.
     const flush = () => {
       cancelAnimationFrame(frame);
-      frame = 0;
+      clearTimeout(timer);
+      frame = timer = 0;
       const now = Date.now();
+      drawn = now;
       state = queue.reduce((current, event) => reduceRun(current, event, now), state);
       queue = [];
       setRun(state);
+    };
+
+    const schedule = () => {
+      if (frame || timer) return;
+      const wait = drawn + DRAW_MS - Date.now();
+      const draw = () => {
+        timer = 0;
+        frame = requestAnimationFrame(flush);
+      };
+      if (wait > 0) timer = window.setTimeout(draw, wait);
+      else draw();
     };
 
     // When another server instance owns the run, the stream is silent between its first event and its
@@ -58,7 +75,7 @@ export function useBlogRun(id: string) {
     catchUp.current = (polled) => {
       if (Date.now() - state.heard < SILENT_MS || !isActive(polled.status)) return;
       queue.push({ type: "snapshot", data: polled });
-      frame ||= requestAnimationFrame(flush);
+      schedule();
     };
 
     followRun(id, {
@@ -67,7 +84,7 @@ export function useBlogRun(id: string) {
       onEvent(event) {
         queue.push(event);
         if (!isTerminal(event)) {
-          frame ||= requestAnimationFrame(flush);
+          schedule();
           return;
         }
         flush();
@@ -85,6 +102,7 @@ export function useBlogRun(id: string) {
       catchUp.current = null;
       controller.abort();
       cancelAnimationFrame(frame);
+      clearTimeout(timer);
     };
     // `invalidate` is rebuilt each render but only closes over the workspace and client.
     // eslint-disable-next-line react-hooks/exhaustive-deps
