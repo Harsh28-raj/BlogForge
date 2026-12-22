@@ -32,6 +32,12 @@ services:
       # The address of the deployed frontend, no trailing slash.
       - key: CORS_ORIGINS
         sync: false
+      # Cloudflare sits in front of Render and overwrites this header, so callers cannot forge it.
+      # Without it every visitor shares one per-IP limit.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      - key: IP_HASH_SALT
+        generateValue: true
 
 databases:
   - name: blogforge-db
