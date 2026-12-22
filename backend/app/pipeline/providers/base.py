@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 MAX_WAIT = 75.0
 MAX_WAIT_WITH_FALLBACK = 5.0
 STRUCTURED_ATTEMPTS = 3
+# Seconds one call may spend waiting out rate limits before those waits count as failed attempts.
+RATE_LIMIT_PATIENCE = 600.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,30 +76,42 @@ def with_retry[T](
     cancelled: threading.Event | None = None,
     max_wait: float = MAX_WAIT,
     base_delay: float = 1.0,
+    patience: float = 0.0,
 ) -> T:
     """Retry retryable provider errors with jittered backoff, honouring Retry-After.
 
     The wait ends at once when the run is cancelled. A Retry-After beyond `max_wait` (a spent daily
     quota, for example) fails immediately instead of holding the run open.
+
+    Sections that share a small per-minute token budget are refused many times in normal operation, so
+    up to `patience` seconds of rate limit waits are not counted as attempts.
     """
-    for attempt in range(1, attempts + 1):
+    failures = free_waits = 0
+    waited = 0.0
+    while True:
         if cancelled and cancelled.is_set():
             raise RunCancelled
         try:
             return call()
         except ProviderError as error:
-            delay = base_delay * 2 ** (attempt - 1) * random.uniform(0.75, 1.25)  # noqa: S311
+            delay = base_delay * 2 ** min(failures + free_waits, 10) * random.uniform(0.75, 1.25)  # noqa: S311
             if error.retry_after is not None:
-                delay = max(delay, error.retry_after + 0.25)
-            if not error.retryable or attempt == attempts or delay > max_wait:
+                delay = max(min(delay, 10 * base_delay), error.retry_after + 0.25)
+            if not error.retryable or delay > max_wait:
                 raise
+            if error.rate_limited and waited + delay <= patience:
+                free_waits += 1
+                waited += delay
+            else:
+                failures += 1
+                if failures >= attempts:
+                    raise
             logger.warning(
                 "provider call failed, retrying",
-                extra={"attempt": attempt, "delay_s": round(delay, 1), "reason": error.message},
+                extra={"attempt": failures + free_waits, "delay_s": round(delay, 1), "reason": error.message},
             )
             if (cancelled or threading.Event()).wait(delay):
                 raise RunCancelled from None
-    raise AssertionError("unreachable")
 
 
 class LanguageModel:
@@ -110,11 +124,13 @@ class LanguageModel:
         attempts: int = 4,
         max_wait: float = MAX_WAIT,
         base_delay: float = 1.0,
+        patience: float = RATE_LIMIT_PATIENCE,
     ) -> None:
         self._providers = list(providers)
         self._attempts = attempts
         self._max_wait = max_wait
         self._base_delay = base_delay
+        self._patience = patience
 
     @property
     def name(self) -> str:
@@ -127,6 +143,7 @@ class LanguageModel:
             attempts=min(2, self._attempts),
             max_wait=min(10.0, self._max_wait),
             base_delay=self._base_delay,
+            patience=0.0,
         )
 
     def _each[T](
@@ -138,6 +155,7 @@ class LanguageModel:
                 "attempts": self._attempts if index == last else min(2, self._attempts),
                 "max_wait": self._max_wait if index == last else min(MAX_WAIT_WITH_FALLBACK, self._max_wait),
                 "base_delay": self._base_delay,
+                "patience": self._patience if index == last else 0.0,
                 "cancelled": cancelled,
             }
             try:

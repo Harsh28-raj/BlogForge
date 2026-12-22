@@ -294,3 +294,54 @@ def test_strict_schema_requires_everything_and_keeps_field_names():
     assert "title" in task["properties"] and set(task["required"]) == set(task["properties"])
     assert task["additionalProperties"] is False and schema["additionalProperties"] is False
     assert "minItems" not in json.dumps(schema) and "default" not in json.dumps(schema)
+
+
+class Clock:
+    """Stands in for the cancel event, recording waits instead of sleeping."""
+
+    def __init__(self) -> None:
+        self.waits: list[float] = []
+
+    def is_set(self) -> bool:
+        return False
+
+    def wait(self, delay: float) -> bool:
+        self.waits.append(delay)
+        return False
+
+
+class LimitedModel(DemoModel):
+    """Refuses the first `refusals` calls the way Groq's per-minute token limit does."""
+
+    def __init__(self, refusals: int) -> None:
+        super().__init__(0)
+        self.refusals = refusals
+
+    def stream(self, prompt):
+        if self.refusals:
+            self.refusals -= 1
+            raise ProviderError("limited", retryable=True, retry_after=20, rate_limited=True)
+        yield "text"
+
+
+def test_rate_limit_waits_do_not_use_up_attempts():
+    prompt, clock = Prompt("section", "s", "u"), Clock()
+    model = LanguageModel([LimitedModel(12)], attempts=4)
+    assert model.stream(prompt, on_text=lambda _: None, cancelled=clock) == "text"
+    assert len(clock.waits) == 12 and min(clock.waits) >= 20
+
+    clock = Clock()
+    with pytest.raises(ProviderError):  # but patience ends
+        LanguageModel([LimitedModel(1000)], attempts=4).stream(
+            prompt, on_text=lambda _: None, cancelled=clock
+        )
+    assert 500 < sum(clock.waits) < 700
+
+    # An interactive request, and a model with a fallback behind it, still give up quickly.
+    clock = Clock()
+    with pytest.raises(ProviderError):
+        LanguageModel([LimitedModel(1)]).impatient().stream(prompt, on_text=lambda _: None, cancelled=clock)
+    assert clock.waits == []
+    limited = LimitedModel(5)
+    LanguageModel([limited, LimitedModel(0)]).stream(prompt, on_text=lambda _: None, cancelled=clock)
+    assert limited.refusals == 4 and clock.waits == []
