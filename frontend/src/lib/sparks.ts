@@ -90,6 +90,12 @@ export class SparkField {
     this.wake();
   }
 
+  /** Ends the painter and removes what is in the air, for a replay or when leaving. */
+  stop() {
+    this.painter = null;
+    this.clear();
+  }
+
   clear() {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
@@ -98,8 +104,7 @@ export class SparkField {
   }
 
   destroy() {
-    this.painter = null;
-    this.clear();
+    this.stop();
     this.seen.disconnect();
     this.resized.disconnect();
     document.removeEventListener("visibilitychange", this.onVisibility);

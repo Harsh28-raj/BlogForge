@@ -1,24 +1,14 @@
-import type { CSSProperties } from "react";
+import "@/styles/landing.css";
 import { ButtonLink } from "@/components/ui/Button";
 import { ServerNotice } from "@/components/layout/ServerNotice";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Wordmark } from "@/components/layout/Wordmark";
 import { usePageTitle } from "@/lib/page";
+import { Hero } from "./Hero";
+import { Pipeline } from "./Pipeline";
 import { SampleArticle } from "./SampleArticle";
 import { TopicForm } from "./TopicForm";
 
-const HEADLINE = ["One topic in,", "a researched", "article out."];
-
-const BEFORE = [
-  { name: "Routing", text: "Decides whether the topic needs current sources, some sources, or none at all, and says why." },
-  { name: "Research", text: "Searches the web when it is needed and keeps the title, date and link of each source it will use." },
-  { name: "Planning", text: "Sets the title, the reader and the tone, then splits the article into sections with a goal and a length for each." },
-];
-const AFTER = [
-  { name: "Editing", text: "Joins the sections in order and works out where an image would help." },
-  { name: "Images", text: "Draws those images and places them with a caption and alt text." },
-  { name: "SEO check", text: "Scores the finished article with fixed rules, not a model, and lists what to fix." },
-];
 const EXPORTS = [
   { name: "Markdown", text: "For a static site or a Git repository" },
   { name: "HTML", text: "One file, ready to open or upload" },
@@ -44,46 +34,11 @@ export function Landing() {
       <ServerNotice />
       <main id="main">
         <section className="grid grid-cols-1 gap-x-14 gap-y-10 px-4 pt-6 pb-16 md:px-10 md:pt-12 md:pb-24 lg:grid-cols-[minmax(0,7fr)_minmax(22rem,5fr)] lg:items-end">
-          <h1 className="font-display text-[clamp(2.75rem,8.2vw,7.5rem)] leading-none font-semibold tracking-[-0.025em]">
-            {HEADLINE.map((line, i) => (
-              <span
-                key={line}
-                className="slug cast-line mb-[0.09em] block w-fit pt-[0.1em] pr-[0.35em] pb-[0.2em] pl-[0.3em]"
-                style={{ "--i": i } as CSSProperties}
-              >
-                {line}{" "}
-              </span>
-            ))}
-          </h1>
+          <Hero />
           <TopicForm />
         </section>
 
-        <section aria-labelledby="how" className="border-t border-line bg-sheet px-4 py-16 md:px-10 md:py-24">
-          <h2 id="how" className="max-w-[22ch] font-display text-3xl font-semibold md:text-[2.75rem] md:leading-tight">
-            Sections are written side by side
-          </h2>
-          <p className="mt-4 max-w-[60ch] text-lg text-lead">
-            A run has seven stages. You watch all of them, and you can stop at any point and keep what is already written.
-          </p>
-          <ol className="mt-10 border-t border-line">
-            {BEFORE.map((stage) => (
-              <StageRow key={stage.name} {...stage} />
-            ))}
-            <li className="grid grid-cols-1 gap-x-10 gap-y-4 border-b border-line py-8 md:grid-cols-[14rem_minmax(0,1fr)]">
-              <h3 className="font-display text-2xl font-semibold">Writing</h3>
-              <div>
-                <p className="max-w-[60ch]">
-                  Gives each section to its own agent. Several write at once and finish in any order, which is much faster than writing from top to
-                  bottom.
-                </p>
-                <ParallelDiagram />
-              </div>
-            </li>
-            {AFTER.map((stage) => (
-              <StageRow key={stage.name} {...stage} />
-            ))}
-          </ol>
-        </section>
+        <Pipeline />
 
         <SampleArticle />
 
@@ -131,38 +86,5 @@ export function Landing() {
         </nav>
       </footer>
     </>
-  );
-}
-
-function StageRow({ name, text }: { name: string; text: string }) {
-  return (
-    <li className="grid grid-cols-1 gap-x-10 gap-y-1 border-b border-line py-5 md:grid-cols-[14rem_minmax(0,1fr)]">
-      <h3 className="font-display text-2xl font-semibold">{name}</h3>
-      <p className="max-w-[60ch] md:pt-1">{text}</p>
-    </li>
-  );
-}
-
-/* Start and end of each bar as a share of the stage. Illustrative, and captioned as such. */
-const LANES = [
-  { name: "Introduction", width: 52 },
-  { name: "How it works", width: 88 },
-  { name: "A worked example", width: 100 },
-  { name: "Trade-offs", width: 74 },
-  { name: "What to do next", width: 61 },
-];
-
-function ParallelDiagram() {
-  return (
-    <figure className="mt-6 max-w-3xl">
-      <div className="space-y-1.5" role="img" aria-label="Five sections drawn as bars that all start at the same moment and end at different times.">
-        {LANES.map(({ name, width }) => (
-          <div key={name} className="slug flex h-9 items-center pl-5 text-[0.9375rem] font-medium" style={{ width: `${width}%` }}>
-            {name}
-          </div>
-        ))}
-      </div>
-      <figcaption className="mt-3 text-sm text-lead">An example of five sections. The next stage starts when the longest one is done.</figcaption>
-    </figure>
   );
 }

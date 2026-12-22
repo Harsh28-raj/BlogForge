@@ -11,14 +11,18 @@
 ::view-transition-new(*) {
   animation-duration: var(--t-carry);
 }
-/* The new page fades in over the old one. Cross-fading both would flash the background through. */
-::view-transition-old(root) {
+/* The new page fades in over the old one. The browser's own cross-fade adds the two pictures
+   together, which turns white as soon as one of them is held still, so both animations are replaced. */
+:root::view-transition-old(root) {
   animation: none;
-  mix-blend-mode: normal;
 }
-::view-transition-new(root) {
-  animation-duration: var(--t-micro);
-  mix-blend-mode: normal;
+:root::view-transition-new(root) {
+  animation: page-in var(--t-micro) ease-out both;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
 }
 /* Titles and pictures scale as one object instead of stretching to the new box. */
 ::view-transition-old(blog-cover),
@@ -40,6 +44,9 @@
 }
 :root[data-transition="become"]::view-transition-old(root) {
   animation: none;
+}
+:root[data-transition="become"]::view-transition-new(root) {
+  animation: page-in calc(var(--t-become) * 0.6) ease-out both;
 }
 /* The masthead is pulled in after the title has passed. */
 :root[data-transition="become"]::view-transition-new(blog-cover) {
