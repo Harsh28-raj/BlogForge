@@ -1,0 +1,296 @@
+from __future__ import annotations
+
+import json
+import threading
+from datetime import date
+
+import pytest
+from pydantic import BaseModel
+
+from app.pipeline.editing import assemble, image_markdown, keep_known_links, normalise_section
+from app.pipeline.errors import ProviderError, RunCancelled
+from app.pipeline.nodes.research import prefer_recent, safe_url, usable_results
+from app.pipeline.providers.base import LanguageModel, Prompt, SearchResult, strict_schema, with_retry
+from app.pipeline.providers.demo import DemoImages, DemoModel, DemoSearch
+from app.pipeline.state import PlanDraft
+from app.schemas.blog import Evidence
+from tests.conftest import demo_providers
+
+SECRET = "gsk_secret_from_provider_error"
+
+
+class FailingModel:
+    """Fails `failures` times for the given tasks, then behaves like the demo model."""
+
+    def __init__(
+        self, tasks: set[str], failures: int = 10**6, *, partial: bool = False, retryable: bool = True
+    ):
+        self.name = "failing"
+        self.tasks, self.failures, self.partial, self.retryable = tasks, failures, partial, retryable
+        self.demo = DemoModel(0)
+        self.lock = threading.Lock()
+
+    def _maybe_fail(self, prompt: Prompt) -> bool:
+        with self.lock:
+            if prompt.task in self.tasks and self.failures > 0:
+                self.failures -= 1
+                return True
+            return False
+
+    def _error(self) -> ProviderError:
+        error = ProviderError("The language model is not responding. Please retry.", retryable=self.retryable)
+        error.__cause__ = RuntimeError(SECRET)
+        return error
+
+    def structured(self, prompt, schema):
+        if self._maybe_fail(prompt):
+            raise self._error()
+        return self.demo.structured(prompt, schema)
+
+    def stream(self, prompt):
+        if self._maybe_fail(prompt):
+            if self.partial:
+                yield "half a sentence that must disappear"
+            raise self._error()
+        yield from self.demo.stream(prompt)
+
+
+def llm(*providers, attempts=2) -> LanguageModel:
+    return LanguageModel(providers, attempts=attempts, base_delay=0)
+
+
+def test_provider_failure_is_reported_without_leaking_details(make_api):
+    api = make_api(demo_providers(llm=llm(FailingModel({"section"}))))
+    blog = api.create()
+    events = api.events(blog["id"])
+    final = api.request("GET", f"/blogs/{blog['id']}")
+    body = final.json()
+    assert body["status"] == "failed" and body["stage"] == "writing"
+    assert body["error"] == {
+        "code": "provider_error", "message": "The language model is not responding. Please retry."
+    }  # fmt: skip
+    if events[-1][0] == "failed":
+        assert events[-1][1] == {"error": body["error"]}
+    assert SECRET not in final.text
+    assert api.request("GET", "/blogs?status=failed").json()["total"] == 1
+
+
+def test_unexpected_crash_fails_the_blog_politely(make_api):
+    class Broken(DemoModel):
+        def structured(self, prompt, schema):
+            raise KeyError(SECRET)
+
+    api = make_api(demo_providers(llm=llm(Broken(0))))
+    response = api.generate()
+    assert response["error"]["code"] == "internal_error"
+    assert SECRET not in json.dumps(response)
+
+
+def test_interrupted_section_restarts_cleanly(make_api):
+    api = make_api(demo_providers(llm=llm(FailingModel({"section"}, 2, partial=True), attempts=4)))
+    blog = api.generate()
+    assert blog["status"] == "completed"
+    assert "must disappear" not in blog["markdown"]
+
+
+def test_second_model_takes_over(make_api):
+    providers = demo_providers(llm=llm(FailingModel({"plan", "section"}, retryable=False), DemoModel(0)))
+    assert make_api(providers).generate()["status"] == "completed"
+
+
+@pytest.mark.parametrize("task", ["images", "seo", "sources"])
+def test_optional_steps_degrade(make_api, task):
+    blog = make_api(demo_providers(llm=llm(FailingModel({task})))).generate()
+    assert blog["status"] == "completed"
+    assert blog["seo"]["keywords"] and blog["seo"]["meta_description"]
+    assert {stage["state"] for stage in blog["stages"]} == {"done"}
+    assert bool(blog["images"]) == (task != "images")
+
+
+def test_one_failed_image_leaves_no_trace_in_the_article(make_api):
+    class OneBadImage(DemoImages):
+        def generate(self, prompt):
+            if prompt.startswith("flow"):
+                raise ProviderError(SECRET)
+            return super().generate(prompt)
+
+    blog = make_api(demo_providers(images=OneBadImage(0))).generate()
+    assert blog["status"] == "completed"
+    by_state = {image["state"]: image for image in blog["images"]}
+    assert set(by_state) == {"done", "failed"}
+    assert by_state["failed"]["url"] == ""
+    assert blog["markdown"].count("![") == 1
+    assert "[[" not in blog["markdown"]
+    assert "undefined" not in blog["markdown"] and "](" + '""' not in blog["markdown"]
+    assert SECRET not in blog["markdown"]
+
+
+def test_all_images_failing_still_completes(make_api):
+    class NoImages(DemoImages):
+        def generate(self, prompt):
+            raise ProviderError("no", retryable=True)
+
+    blog = make_api(demo_providers(images=NoImages(0))).generate()
+    assert blog["status"] == "completed" and "![" not in blog["markdown"] and blog["cover_url"] is None
+
+
+class ScriptedSearch:
+    def __init__(self, results=(), error: bool = False):
+        self.results, self.error = list(results), error
+
+    def search(self, query, *, news, since, until):
+        if self.error:
+            raise ProviderError("Web search is not responding.", retryable=True)
+        return self.results
+
+
+@pytest.mark.parametrize(
+    ("search", "expected"),
+    [
+        (ScriptedSearch(), "no usable sources"),
+        (ScriptedSearch(error=True), "Web search failed"),
+        (None, "not set up"),
+    ],
+)
+def test_missing_research_is_recorded_honestly(make_api, search, expected):
+    blog = make_api(demo_providers(search=search)).generate(topic="Latest news about solar power")
+    assert blog["status"] == "completed"
+    assert blog["mode"] == "closed_book"
+    assert expected in blog["mode_reason"]
+    assert blog["evidence"] == []
+    assert "](http" not in blog["markdown"]
+
+
+def test_partial_search_failure_is_noted(make_api):
+    class Flaky(DemoSearch):
+        def search(self, query, **options):
+            if "best practices" in query:
+                raise ProviderError("down")
+            return super().search(query, **options)
+
+    blog = make_api(demo_providers(search=Flaky(0))).generate()
+    assert blog["mode"] == "hybrid" and blog["evidence"]
+    assert "Some searches failed" in blog["mode_reason"]
+
+
+def test_run_timeout(make_api):
+    blog = make_api(run_timeout_seconds=0.000001).generate()
+    assert (blog["status"], blog["error"]["code"]) == ("failed", "timeout")
+
+
+def result(url: str, published: str | None, score: float = 0.5) -> SearchResult:
+    return SearchResult(url, url, "text", published, score)
+
+
+def test_news_keeps_undated_sources_and_falls_back_to_older_ones():
+    cutoff, as_of = date(2025, 3, 1), date(2025, 3, 8)
+    old, undated, fresh = result("a", "2024-01-01"), result("b", None), result("c", "2025-03-05")
+    assert prefer_recent([old, undated, fresh], cutoff, as_of) == ([fresh, undated], "")
+    items, note = prefer_recent([old, undated], cutoff, as_of)
+    assert items == [undated] and "unconfirmed" in note
+    items, note = prefer_recent([old], cutoff, as_of)
+    assert items == [old] and "older sources" in note
+    assert prefer_recent([], cutoff, as_of) == ([], "")
+
+
+def test_source_urls_are_checked():
+    assert safe_url("javascript:alert(1)") is None
+    assert safe_url("ftp://a.example/x") is None
+    assert safe_url("https://") is None
+    assert safe_url("https://a.example/Foo_(bar)#part") == "https://a.example/Foo_%28bar%29"
+    kept = usable_results(
+        [result("https://a.example/", None, 0.1), result("https://a.example/#x", None, 0.9)]
+    )
+    assert len(kept) == 1 and kept[0].score == 0.9
+
+
+def test_unknown_links_are_unlinked_outside_code():
+    text = (
+        "See [good](https://a.example/x) and [bad](https://b.example/y), https://b.example/z. "
+        "<https://b.example/q> `https://b.example/code` ![x](https://b.example/i.png) "
+        '<a href="https://b.example">raw</a>\n\n'
+        "```sh\ncurl https://b.example/keep\n```"
+    )
+    clean = keep_known_links(text, ["https://a.example/x/"])
+    assert "[good](https://a.example/x)" in clean
+    assert "and bad, ." in clean
+    assert "`https://b.example/code`" in clean and "curl https://b.example/keep" in clean
+    assert clean.count("b.example") == 2
+
+
+def test_normalise_section():
+    text = normalise_section("# Article\n## My  title\nIntro\n# Big\n```py\n# comment\n## x\n", "Real title")
+    assert text == "## Real title\n\nIntro\n### Big\n```py\n# comment\n## x\n\n```" or text.endswith("```")
+    assert text.startswith("## Real title\n\nIntro\n### Big\n```py\n# comment\n## x")
+    assert normalise_section("```markdown\n## A\n\ntext\n```", "A") == "## A\n\ntext"
+
+
+def test_assemble_places_images_and_lists_cited_sources():
+    evidence = [
+        Evidence(title="One [1]", url="https://a.example/1"),
+        Evidence(title="Two", url="https://a.example/2"),
+    ]
+    image = image_markdown("/api/v1/images/x", "A [box]", "Cap*tion")
+    text = assemble("T", [(2, "## B\n\nb"), (1, "## A\n\n[s](https://a.example/1)")], evidence, {1: image})
+    assert text == (
+        "# T\n\n## A\n\n[s](https://a.example/1)\n\n![A box](/api/v1/images/x)\n*Caption*\n\n## B\n\nb\n\n"
+        "## Sources\n\n- [One 1](https://a.example/1)\n"
+    )
+
+
+class Answer(BaseModel):
+    title: str
+    count: int = 0
+
+
+class Replies:
+    name = "replies"
+
+    def __init__(self, *replies: str):
+        self.replies = list(replies)
+        self.prompts: list[Prompt] = []
+
+    def structured(self, prompt, schema):
+        self.prompts.append(prompt)
+        return self.replies.pop(0)
+
+
+def test_invalid_output_is_explained_and_retried():
+    provider = Replies("not json", '{"count": 1}', '```json\n{"title": "ok"}\n```')
+    answer = llm(provider).structured(Prompt("plan", "s", "u"), Answer)
+    assert answer.title == "ok"
+    assert "title: Field required" in provider.prompts[2].user
+
+
+def test_invalid_output_gives_up():
+    with pytest.raises(ProviderError):
+        llm(Replies("x", "x", "x")).structured(Prompt("plan", "s", "u"), Answer)
+
+
+def test_retry_honours_retry_after_and_cancellation():
+    calls = []
+
+    def limited():
+        calls.append(1)
+        raise ProviderError("limited", retryable=True, retry_after=3600)
+
+    with pytest.raises(ProviderError):  # longer than max_wait, so no point in waiting
+        with_retry(limited, attempts=5)
+    assert len(calls) == 1
+
+    cancelled = threading.Event()
+    threading.Timer(0.1, cancelled.set).start()
+
+    def soon():
+        raise ProviderError("limited", retryable=True, retry_after=30)
+
+    with pytest.raises(RunCancelled):
+        with_retry(soon, attempts=5, cancelled=cancelled)
+
+
+def test_strict_schema_requires_everything_and_keeps_field_names():
+    schema = strict_schema(PlanDraft)
+    task = schema["$defs"]["TaskDraft"]
+    assert "title" in task["properties"] and set(task["required"]) == set(task["properties"])
+    assert task["additionalProperties"] is False and schema["additionalProperties"] is False
+    assert "minItems" not in json.dumps(schema) and "default" not in json.dumps(schema)
