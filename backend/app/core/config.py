@@ -20,6 +20,8 @@ class Settings(BaseSettings):
         extra="ignore",
         populate_by_name=True,
         env_ignore_empty=True,
+        # Startup errors are logged by the host, and the rejected input can include API keys.
+        hide_input_in_errors=True,
     )
 
     # Providers

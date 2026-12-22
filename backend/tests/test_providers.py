@@ -193,3 +193,9 @@ def test_settings_parsing(monkeypatch):
     assert settings.public_base_url == "https://api.example"
     assert settings.cors_origin_list == ["https://a.example", "https://b.example"]
     assert settings.is_demo is True
+
+
+def test_settings_errors_do_not_show_keys():
+    with pytest.raises(ValueError, match="ORPHAN_AFTER_SECONDS") as caught:
+        config(groq_api_key="gsk_SECRETVALUE", orphan_after_seconds=1)
+    assert "gsk_" not in str(caught.value)
