@@ -28,12 +28,15 @@ const prefersReduced = media("(prefers-reduced-motion: reduce)");
 
 const themeStore = createStore(read<ThemePreference>(THEME_KEY, ["system", "light", "dark"], "system"));
 const motionStore = createStore(read<MotionPreference>(MOTION_KEY, ["system", "full", "reduced"], "system"));
-const reducedStore = createStore(false);
+export const reducedStore = createStore(false);
+
+const isDark = (theme: ThemePreference) => theme === "dark" || (theme === "system" && !!prefersDark?.matches);
+/** False when a choice would leave the page looking the same. */
+export const looksDifferent = (theme: ThemePreference) => isDark(theme) !== isDark(themeStore.get());
 
 function apply() {
   const root = document.documentElement;
-  const theme = themeStore.get();
-  const dark = theme === "dark" || (theme === "system" && !!prefersDark?.matches);
+  const dark = isDark(themeStore.get());
   root.dataset.theme = dark ? "dark" : "light";
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", dark ? "#101417" : "#E8EBED");
   const motion = motionStore.get();

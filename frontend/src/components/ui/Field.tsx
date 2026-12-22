@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { cx } from "@/lib/cx";
+import { Marker } from "./Marker";
 
 export const inputClass =
   "w-full min-h-11 rounded-control border border-control bg-sheet px-3 py-2 text-ink placeholder:text-lead aria-invalid:border-danger aria-invalid:border-2";
@@ -64,9 +65,10 @@ export function Choice<T extends string>({ legend, name, value, options, onChang
             className={cx(
               "flex min-h-11 flex-1 cursor-pointer flex-col justify-center px-3.5 py-2 transition-colors duration-150",
               "has-focus-visible:relative has-focus-visible:z-10 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-current",
-              value === option.value ? "bg-ink text-sheet" : "bg-sheet hover:bg-slug",
+              value === option.value ? "relative isolate z-10 text-sheet" : "bg-sheet hover:bg-slug",
             )}
           >
+            {value === option.value && <Marker id={`choice-${name}`} className="inset-0 -z-10 bg-ink" />}
             <input
               type="radio"
               className="sr-only"

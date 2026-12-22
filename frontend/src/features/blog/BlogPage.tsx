@@ -7,8 +7,8 @@ import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { DemoTag, ErrorState, Skeleton, StatusBadge } from "@/components/ui/Status";
 import { api } from "@/lib/api/blogs";
 import { ApiError, errorMessage } from "@/lib/api/client";
-import { useBlogKey, useDeleteBlog, useFavorite, useInvalidateBlogs } from "@/lib/api/queries";
-import type { Blog } from "@/lib/api/types";
+import { useBlogKey, useCachedSummary, useDeleteBlog, useFavorite, useInvalidateBlogs } from "@/lib/api/queries";
+import type { Blog, BlogSummary } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { STAGE_DOING } from "@/lib/labels";
 import { DUR } from "@/lib/motion";
@@ -16,7 +16,7 @@ import { usePageTitle } from "@/lib/page";
 import { currentStage } from "@/lib/run-state";
 import { toast } from "@/lib/toast";
 import { canTransition, transition } from "@/lib/view-transition";
-import { ArticleView } from "./ArticleView";
+import { ArticleFrame, ArticleView } from "./ArticleView";
 import { CastingView } from "./CastingView";
 import { copyText } from "./copy";
 import { Editor } from "./Editor";
@@ -35,6 +35,7 @@ export function BlogPage() {
 
 function BlogScreen({ id }: { id: string }) {
   const { query, blog, active, hot, log, heard, connection } = useBlogRun(id);
+  const summary = useCachedSummary(id);
   const [params, setParams] = useSearchParams();
   const editing = params.get("edit") === "1" && blog?.status === "completed";
   const stage = blog && active ? currentStage(blog) : null;
@@ -65,13 +66,7 @@ function BlogScreen({ id }: { id: string }) {
         </div>
       );
     }
-    return (
-      <div className="px-4 pt-8 md:px-8" role="status">
-        <span className="sr-only">Loading blog</span>
-        <Skeleton className="h-11 w-60" />
-        <Skeleton className="mt-6 h-[60dvh]" />
-      </div>
-    );
+    return <Loading summary={summary} />;
   }
 
   const edit = (on: boolean) => setParams(on ? { edit: "1" } : {}, { preventScrollReset: !on });
@@ -101,6 +96,26 @@ function BlogScreen({ id }: { id: string }) {
         <ArticleView blog={blog} arriving={phase === "arrived"} />
       ) : (
         <CastingView blog={blog} hot={hot} log={log} running={active} unlocked={phase === "unlocking"} />
+      )}
+    </div>
+  );
+}
+
+/** From the library the title and cover are already known, so they can take their place while the text loads. */
+function Loading({ summary }: { summary: BlogSummary | undefined }) {
+  return (
+    <div className={cx("px-4 md:px-8", !summary && "late")} role="status">
+      <span className="sr-only">Loading blog</span>
+      <div className="flex h-19 items-center">
+        <Skeleton className="h-7 w-60" />
+      </div>
+      {summary?.status === "completed" ? (
+        <ArticleFrame title={summary.title || summary.topic} cover={summary.cover_url}>
+          <Skeleton className="mt-6 h-5 w-3/4" />
+          <Skeleton className="mt-10 h-60" />
+        </ArticleFrame>
+      ) : (
+        <Skeleton className="h-[60dvh]" />
       )}
     </div>
   );

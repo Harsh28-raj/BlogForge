@@ -34,6 +34,12 @@
   z-index: 2;
 }
 
+/* What leaves goes first, so two titles or two pages are never readable on top of each other. */
+::view-transition-old(blog-title),
+::view-transition-old(blog-sheet) {
+  animation-duration: var(--t-exit);
+}
+
 /* The run becomes the article: the biggest moment in the app. */
 :root[data-transition="become"]::view-transition-group(*) {
   animation-duration: var(--t-become);

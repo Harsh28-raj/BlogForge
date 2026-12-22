@@ -48,6 +48,10 @@ async function stopRuns() {
   const { items } = await fetch(`${API}/api/v1/blogs?limit=50`, { headers }).then((r) => r.json());
   for (const blog of items) if (["queued", "running"].includes(blog.status)) await fetch(`${API}/api/v1/blogs/${blog.id}`, { method: "DELETE", headers });
 }
+async function firstReady() {
+  const { items } = await fetch(`${API}/api/v1/blogs?status=completed&favorite=true`, { headers: { "X-Workspace-Id": WORKSPACE } }).then((r) => r.json());
+  return items[0].id;
+}
 const start = async (page) => {
   await stopRuns();
   await page.goto(`${BASE}/app/new?topic=${encodeURIComponent(TOPIC)}`);
@@ -121,6 +125,18 @@ const scenes = {
     await page.goto(`${BASE}/app/settings`);
     await page.waitForTimeout(900);
     await film(page, "theme", 0.8, () => page.getByText("Dark", { exact: true }).click(), 12);
+    await page.context().close();
+  },
+  async overlays() {
+    const page = await open();
+    await page.goto(`${BASE}/app/blogs/${await firstReady()}`);
+    await page.waitForTimeout(1200);
+    await film(page, "menu", 0.5, () => page.getByRole("button", { name: "Export" }).click(), 8);
+    await page.keyboard.press("Escape");
+    await film(page, "dialog", 0.5, () => page.getByRole("button", { name: "Refine" }).click(), 8);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    await film(page, "toast", 0.6, () => page.getByRole("button", { name: "Copy" }).first().click(), 8);
     await page.context().close();
   },
   async pipeline() {

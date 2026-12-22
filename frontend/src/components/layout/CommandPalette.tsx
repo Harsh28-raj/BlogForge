@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { useRecentBlogs } from "@/lib/api/queries";
 import { cx } from "@/lib/cx";
 import { STATUS_LABEL } from "@/lib/labels";
-import { setTheme } from "@/lib/preferences";
+import { changeTheme } from "@/lib/view-transition";
 
 interface Command {
   id: string;
@@ -31,9 +31,9 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     { id: "library", group: "Actions", label: "Open library", icon: LibraryBig, run: go("/app") },
     { id: "insights", group: "Actions", label: "Open insights", icon: ChartNoAxesColumn, run: go("/app/insights") },
     { id: "settings", group: "Actions", label: "Open settings", icon: Settings, run: go("/app/settings") },
-    { id: "light", group: "Actions", label: "Use light theme", icon: Sun, run: () => setTheme("light") },
-    { id: "dark", group: "Actions", label: "Use dark theme", icon: Moon, run: () => setTheme("dark") },
-    { id: "system", group: "Actions", label: "Match device theme", icon: Monitor, run: () => setTheme("system") },
+    { id: "light", group: "Actions", label: "Use light theme", icon: Sun, run: () => changeTheme("light") },
+    { id: "dark", group: "Actions", label: "Use dark theme", icon: Moon, run: () => changeTheme("dark") },
+    { id: "system", group: "Actions", label: "Match device theme", icon: Monitor, run: () => changeTheme("system") },
   ];
   const needle = text.trim().toLowerCase();
   // While a search is in flight the list still holds older results. Enter must not open one of those.

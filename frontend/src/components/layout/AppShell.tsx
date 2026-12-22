@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import { ChartNoAxesColumn, LibraryBig, PenLine, Search, Settings as SettingsIcon } from "lucide-react";
 import { NavLink, Outlet, useNavigation } from "react-router";
 import { Button, ButtonLink } from "@/components/ui/Button";
+import { Marker } from "@/components/ui/Marker";
 import { DemoTag } from "@/components/ui/Status";
 import { useConfig } from "@/lib/api/queries";
 import { cx } from "@/lib/cx";
@@ -51,7 +52,7 @@ export function AppShell() {
               <DemoTag label="Demo mode" />
             </span>
           )}
-          <nav aria-label="Main" className="ml-6 hidden h-full gap-1 md:flex">
+          <nav aria-label="Main" className="ml-2 hidden h-full gap-1 md:flex lg:ml-6">
             {NAV.filter((item) => !item.mobileOnly).map(({ to, label, end }) => (
               <NavLink
                 key={to}
@@ -59,22 +60,28 @@ export function AppShell() {
                 end={end}
                 className={({ isActive }) =>
                   cx(
-                    "flex items-center border-b-2 px-3 font-medium transition-colors duration-150",
-                    isActive ? "border-ink text-ink" : "border-transparent text-lead hover:text-ink",
+                    "relative isolate flex items-center px-2 font-medium lg:px-3 transition-colors duration-150",
+                    isActive ? "text-ink" : "text-lead hover:text-ink",
                   )
                 }
               >
-                {label}
+                {({ isActive }) => (
+                  <>
+                    {isActive && <Marker id="nav" className="inset-x-0 bottom-0 h-1 rounded-metal bg-ink" />}
+                    {label}
+                  </>
+                )}
               </NavLink>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1">
-            <Button variant="ghost" className="max-lg:w-11 max-lg:px-0" aria-label="Search and commands" aria-keyshortcuts="Control+K Meta+K" onClick={() => setPalette(true)}>
+            <Button variant="ghost" className="max-lg:w-11 max-lg:px-0" aria-keyshortcuts="Control+K Meta+K" onClick={() => setPalette(true)}>
               <Search aria-hidden className="size-5" />
-              <kbd className="font-sans text-sm font-medium text-lead max-lg:hidden">{isMac ? "⌘ K" : "Ctrl K"}</kbd>
+              <span className="sr-only">Search and commands</span>
+              <kbd aria-hidden className="font-sans text-sm font-medium text-lead max-lg:hidden">{isMac ? "⌘ K" : "Ctrl K"}</kbd>
             </Button>
             <ThemeToggle />
-            <ButtonLink to="/app/new" className="ml-2 max-md:hidden">
+            <ButtonLink to="/app/new" className="ml-1 max-lg:px-3 max-md:hidden lg:ml-2">
               <PenLine aria-hidden className="size-4" />
               New blog
             </ButtonLink>
@@ -95,11 +102,16 @@ export function AppShell() {
             to={to}
             end={end}
             className={({ isActive }) =>
-              cx("flex h-16 flex-col items-center justify-center gap-1 border-t-2 text-[0.8125rem] font-medium", isActive ? "border-ink text-ink" : "border-transparent text-lead")
+              cx("relative isolate flex h-16 flex-col items-center justify-center gap-1 text-[0.8125rem] font-medium transition-colors duration-150", isActive ? "text-ink" : "text-lead")
             }
           >
-            <Icon aria-hidden className="size-5" />
-            {label}
+            {({ isActive }) => (
+              <>
+                {isActive && <Marker id="nav-small" className="inset-x-3 top-0 h-1 rounded-metal bg-ink" />}
+                <Icon aria-hidden className="size-5" />
+                {label}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>

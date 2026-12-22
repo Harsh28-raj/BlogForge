@@ -1,5 +1,7 @@
 import { flushSync } from "react-dom";
 import { isReduced } from "./motion";
+import { looksDifferent, setTheme } from "./preferences";
+import type { ThemePreference } from "./preferences";
 
 /** Named elements that carry from one screen to the next. One name means one element per page. */
 export const CARRY = { title: "blog-title", cover: "blog-cover", sheet: "blog-sheet" } as const;
@@ -29,4 +31,14 @@ export function transition(kind: string, update: () => void): () => void {
   running.updateCallbackDone.catch(() => {});
   running.finished.then(clear, clear);
   return () => running.skipTransition();
+}
+
+/** The new theme spreads from the control that was used, like heat through metal. */
+export function changeTheme(theme: ThemePreference, from?: Element | null) {
+  if (!looksDifferent(theme)) return setTheme(theme);
+  const box = from?.getBoundingClientRect();
+  const root = document.documentElement.style;
+  root.setProperty("--from-x", box ? `${box.left + box.width / 2}px` : "50%");
+  root.setProperty("--from-y", box ? `${box.top + box.height / 2}px` : "0px");
+  transition("theme", () => setTheme(theme));
 }

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
+import { DUR, EASE } from "@/lib/motion";
 import { Button } from "./Button";
 
 export interface MenuItem {
@@ -58,9 +59,10 @@ export function Menu({ label, icon, items, busy }: { label: string; icon?: React
             aria-label={label}
             tabIndex={-1}
             onKeyDown={onKeyDown}
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0, transition: { duration: 0.18 } }}
-            exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            // Poured down from the button. The negative insets leave room for the shadow.
+            initial={{ clipPath: "inset(-2rem -2rem 100% -2rem)" }}
+            animate={{ clipPath: "inset(-2rem -2rem -2.5rem -2rem)", transition: { duration: DUR.enter, ease: EASE.pour } }}
+            exit={{ opacity: 0, transition: { duration: DUR.exit, ease: EASE.exit } }}
             className="absolute right-0 z-30 mt-1.5 w-68 rounded-control border border-line bg-sheet p-1 shadow-(--shadow)"
           >
             {items.map((item) => (

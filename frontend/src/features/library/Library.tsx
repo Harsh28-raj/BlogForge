@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Star, Search, Trash2 } from "lucide-react";
-import { Link, useSearchParams } from "react-router";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
+import { Link, useSearchParams, useViewTransitionState } from "react-router";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Dialog";
 import { inputClass } from "@/components/ui/Field";
+import { Marker } from "@/components/ui/Marker";
 import { DemoTag, EmptyState, ErrorState, Skeleton, StatusBadge } from "@/components/ui/Status";
 import { errorMessage, resolveAsset } from "@/lib/api/client";
-import { isActive, useBlogs, useDeleteBlog, useFavorite } from "@/lib/api/queries";
+import { isActive, useBlogs, useDeleteBlog, useFavorite, usePrefetchBlog } from "@/lib/api/queries";
 import type { BlogSummary, Status } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { plural, relativeTime } from "@/lib/format";
 import { STAGE_DOING, kindLabel } from "@/lib/labels";
+import { DUR, EASE, SPRING } from "@/lib/motion";
 import { usePageTitle } from "@/lib/page";
+import { CARRY } from "@/lib/view-transition";
 
 const FILTERS: { value: Status | ""; label: string }[] = [
   { value: "", label: "All" },
@@ -65,11 +70,12 @@ export function Library() {
                 type="button"
                 aria-pressed={status === filter.value}
                 className={cx(
-                  "min-h-11 shrink-0 rounded-control px-3 text-left font-medium transition-colors duration-150",
-                  status === filter.value ? "bg-ink text-sheet" : "text-lead hover:bg-slug hover:text-ink",
+                  "relative isolate min-h-11 shrink-0 rounded-control px-3 text-left font-medium transition-colors duration-150",
+                  status === filter.value ? "z-10 text-sheet" : "text-lead hover:bg-slug hover:text-ink",
                 )}
                 onClick={() => update("status", filter.value)}
               >
+                {status === filter.value && <Marker id="library-status" className="inset-0 -z-10 rounded-control bg-ink" />}
                 {filter.label}
               </button>
             ))}
@@ -124,10 +130,22 @@ export function Library() {
             )
           ) : (
             <>
-              <ul className={cx("space-y-4 transition-opacity duration-150", blogs.isPlaceholderData && "opacity-60")}>
-                {items.map((blog) => (
-                  <BlogRow key={blog.id} blog={blog} onDelete={() => setDoomed(blog)} />
-                ))}
+              <ul className={cx("relative space-y-4 transition-opacity duration-150", blogs.isPlaceholderData && "opacity-60")}>
+                {/* Rows already here on arrival stay still. Later ones are stamped in, and the rest make room. */}
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {items.map((blog) => (
+                    <m.li
+                      key={blog.id}
+                      layout="position"
+                      initial={{ opacity: 0, scale: 1.05 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.97, transition: { duration: DUR.exit, ease: EASE.exit } }}
+                      transition={{ layout: SPRING.shift, default: SPRING.stamp }}
+                    >
+                      <BlogRow blog={blog} onDelete={() => setDoomed(blog)} />
+                    </m.li>
+                  ))}
+                </AnimatePresence>
               </ul>
               {blogs.hasNextPage && (
                 <Button className="mt-6 w-full" busy={blogs.isFetchingNextPage} onClick={() => void blogs.fetchNextPage()}>
@@ -190,6 +208,14 @@ function BlogRow({ blog, onDelete }: { blog: BlogSummary; onDelete: () => void }
   const favorite = useFavorite();
   const active = isActive(blog.status);
   const title = blog.title || blog.topic;
+  const to = `/app/blogs/${blog.id}`;
+  // Only the row that is being opened, or returned to, takes the names it shares with the article.
+  const carried = useViewTransitionState(to);
+  const prefetchBlog = usePrefetchBlog(blog.id);
+  const prefetch = () => {
+    prefetchBlog();
+    void import("../blog/BlogPage").catch(() => {});
+  };
   const facts = [
     blog.word_count > 0 && plural(blog.word_count, "word"),
     blog.reading_minutes > 0 && `${blog.reading_minutes} min read`,
@@ -198,14 +224,20 @@ function BlogRow({ blog, onDelete }: { blog: BlogSummary; onDelete: () => void }
   ].filter(Boolean);
 
   return (
-    <li className="group relative flex min-h-44 border border-line bg-sheet transition-colors duration-150 hover:border-control has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ink">
+    <article
+      onPointerEnter={prefetch}
+      onFocus={prefetch}
+      className="group relative flex min-h-44 border border-line bg-sheet transition-colors duration-150 hover:border-control has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ink">
       <div className="flex min-w-0 flex-1 flex-col p-4 md:p-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <StatusBadge status={blog.status} />
           {blog.demo && <DemoTag />}
         </div>
-        <h2 className="mt-2 font-display text-[1.375rem] leading-tight font-semibold md:text-2xl">
-          <Link to={`/app/blogs/${blog.id}`} className="outline-none after:absolute after:inset-0">
+        <h2
+          className="mt-2 w-fit font-display text-[1.375rem] leading-tight font-semibold md:text-2xl"
+          style={carried ? { viewTransitionName: CARRY.title } : undefined}
+        >
+          <Link to={to} viewTransition className="outline-none after:absolute after:inset-0">
             {title}
           </Link>
         </h2>
@@ -235,12 +267,12 @@ function BlogRow({ blog, onDelete }: { blog: BlogSummary; onDelete: () => void }
           </div>
         </div>
       </div>
-      <Cover blog={blog} title={title} active={active} />
-    </li>
+      <Cover blog={blog} title={title} active={active} carried={carried} />
+    </article>
   );
 }
 
-function Cover({ blog, title, active }: { blog: BlogSummary; title: string; active: boolean }) {
+function Cover({ blog, title, active, carried }: { blog: BlogSummary; title: string; active: boolean; carried: boolean }) {
   const [broken, setBroken] = useState(false);
   if (blog.cover_url && !broken)
     return (
@@ -251,6 +283,7 @@ function Cover({ blog, title, active }: { blog: BlogSummary; title: string; acti
         decoding="async"
         width={256}
         height={176}
+        style={carried ? { viewTransitionName: CARRY.cover } : undefined}
         className="w-28 shrink-0 border-l border-line bg-slug object-cover sm:w-52 lg:w-64"
         onError={() => setBroken(true)}
       />

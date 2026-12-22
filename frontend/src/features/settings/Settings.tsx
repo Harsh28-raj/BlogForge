@@ -9,9 +9,10 @@ import { API_ORIGIN, errorMessage } from "@/lib/api/client";
 import { useConfig } from "@/lib/api/queries";
 import { cx } from "@/lib/cx";
 import { usePageTitle } from "@/lib/page";
-import { setMotion, setTheme, useMotionPreference, useTheme } from "@/lib/preferences";
+import { setMotion, useMotionPreference, useTheme } from "@/lib/preferences";
 import type { MotionPreference, ThemePreference } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
+import { changeTheme } from "@/lib/view-transition";
 import { toast } from "@/lib/toast";
 import { isWorkspaceId, resetWorkspace, setWorkspaceId, workspaceStore } from "@/lib/workspace";
 import { copyText } from "../blog/copy";
@@ -29,7 +30,7 @@ export function Settings() {
             legend="Theme"
             name="theme"
             value={theme}
-            onChange={(value: ThemePreference) => setTheme(value)}
+            onChange={(value: ThemePreference) => changeTheme(value, document.querySelector(`input[name=theme][value=${value}]`)?.parentElement)}
             options={[
               { value: "system", label: "Same as device" },
               { value: "light", label: "Light" },

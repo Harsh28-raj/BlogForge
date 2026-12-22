@@ -1,5 +1,5 @@
-import { useId, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/Status";
 import { errorMessage } from "@/lib/api/client";
@@ -7,6 +7,7 @@ import { useStats } from "@/lib/api/queries";
 import type { Stats } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { duration, plural, shortDate } from "@/lib/format";
+import { STAGGER, isReduced } from "@/lib/motion";
 import { usePageTitle } from "@/lib/page";
 
 export function Insights() {
@@ -61,10 +62,46 @@ function Totals({ stats }: { stats: Stats }) {
       {items.map(([label, value]) => (
         <div key={label} className="flex flex-col-reverse justify-end border-b border-line py-4 lg:border-b-0">
           <dt className="text-[0.9375rem] text-lead">{label}</dt>
-          <dd className="text-2xl font-semibold">{value}</dd>
+          <dd className="text-2xl font-semibold tabular-nums">
+            <Rolling text={value} />
+          </dd>
         </div>
       ))}
     </dl>
+  );
+}
+
+/** The numbers roll the first time this page is opened, and never again in this tab. */
+let rolled = false;
+
+/** Counter wheels: each digit turns to its value. Screen readers get the plain text. */
+function Rolling({ text }: { text: string }) {
+  const [rolling, setRolling] = useState(() => !rolled && !isReduced() && /\d/.test(text));
+  useEffect(() => {
+    rolled = true;
+    const timer = setTimeout(() => setRolling(false), 1500);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!rolling) return text;
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="inline-flex whitespace-pre">
+        {[...text].map((char, i) =>
+          /\d/.test(char) ? (
+            <span key={i} className="reel" style={{ "--digit": char, "--n": i } as CSSProperties}>
+              <span>
+                {"0123456789".split("").map((digit) => (
+                  <span key={digit}>{digit}</span>
+                ))}
+              </span>
+            </span>
+          ) : (
+            <span key={i}>{char}</span>
+          ),
+        )}
+      </span>
+    </>
   );
 }
 
@@ -203,12 +240,13 @@ function Activity({ days }: { days: Stats["by_day"] }) {
               {[0, 50, 100].map((y) => (
                 <div key={y} aria-hidden className={cx("absolute inset-x-0 border-t", y === 100 ? "border-control" : "border-line")} style={{ top: `${y}%` }} />
               ))}
-              <div aria-hidden className="absolute inset-0 flex items-end">
+              {/* A new key pours the bars again when the measure changes. */}
+              <div key={measure} aria-hidden className="absolute inset-0 flex items-end">
                 {days.map((day, i) => (
                   <div key={day.date} className="flex h-full flex-1 items-end justify-center px-px">
                     <div
-                      className={cx("w-full max-w-6 rounded-t bg-cooled transition-opacity duration-150", active !== null && active !== i && "opacity-45")}
-                      style={{ height: day[measure] ? `max(3px, ${(day[measure] / top) * 100}%)` : 0 }}
+                      className={cx("bar w-full max-w-6 rounded-t bg-cooled transition-opacity duration-150", active !== null && active !== i && "opacity-45")}
+                      style={{ height: day[measure] ? `max(3px, ${(day[measure] / top) * 100}%)` : 0, animationDelay: `${i * STAGGER.bar}s` }}
                     />
                   </div>
                 ))}

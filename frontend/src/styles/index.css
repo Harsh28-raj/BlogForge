@@ -86,27 +86,85 @@
     box-shadow: var(--shadow);
     max-height: calc(100dvh - 1.5rem);
     opacity: 0;
-    transform: translateY(8px);
     transition:
-      opacity 160ms ease-in,
-      transform 160ms ease-in,
-      overlay 160ms allow-discrete,
-      display 160ms allow-discrete;
+      opacity var(--t-exit) ease-in,
+      transform var(--t-exit) var(--e-exit),
+      overlay var(--t-exit) allow-discrete,
+      display var(--t-exit) allow-discrete;
   }
   dialog.sheet[open] {
     opacity: 1;
     transform: none;
-    transition-duration: 260ms;
-    transition-timing-function: var(--ease-out);
+    transition-duration: var(--t-enter);
+    transition-timing-function: var(--e-heat);
   }
+  /* A sheet is pressed onto the page, a side panel slides along its edge. */
   @starting-style {
     dialog.sheet[open] {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(-14px) scale(1.045);
     }
+    dialog.sheet[data-side="right"][open] {
+      opacity: 1;
+      transform: translateX(100%);
+    }
+  }
+  dialog.sheet[data-side="right"]:not([open]) {
+    opacity: 1;
+    transform: translateX(100%);
   }
   dialog.sheet::backdrop {
     background: var(--scrim);
+    opacity: 0;
+    transition:
+      opacity var(--t-exit) ease-in,
+      overlay var(--t-exit) allow-discrete,
+      display var(--t-exit) allow-discrete;
+  }
+  dialog.sheet[open]::backdrop {
+    opacity: 1;
+    transition-duration: var(--t-enter);
+  }
+  @starting-style {
+    dialog.sheet[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  /* Buttons are keys: a visible lower edge that disappears when the key goes down. */
+  .key {
+    --edge: color-mix(in srgb, currentColor 26%, transparent);
+    box-shadow: inset 0 -3px 0 var(--edge);
+    transition:
+      transform var(--t-press) var(--e-heat),
+      box-shadow var(--t-micro) ease-out,
+      background-color var(--t-micro) ease-out,
+      color var(--t-micro) ease-out,
+      opacity var(--t-micro) ease-out;
+  }
+  .key-flat {
+    box-shadow: none;
+  }
+  .key:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: none;
+  }
+  /* The main action warms up under the pointer and cools slowly when it leaves. */
+  .key-hot {
+    transition-duration: var(--t-press), 700ms, 700ms, var(--t-micro), var(--t-micro);
+  }
+  .key-hot:is(:hover, :focus-visible):not(:disabled) {
+    background-color: color-mix(in srgb, var(--molten) 78%, var(--molten-high));
+    box-shadow:
+      inset 0 -3px 0 var(--edge),
+      0 0 24px -2px var(--molten);
+    transition-duration: var(--t-press), 220ms, 220ms, var(--t-micro), var(--t-micro);
+  }
+  .key-hot:active:not(:disabled) {
+    box-shadow: 0 0 14px -2px var(--molten);
+  }
+  :root[data-motion="reduced"] .key:active {
+    transform: none;
   }
   dialog.sheet[data-side="right"] {
     margin: 0 0 0 auto;
@@ -120,6 +178,11 @@
 html:has(dialog.sheet[open]) {
   overflow: hidden;
   scrollbar-gutter: stable;
+}
+
+/* A quick load should not flash a placeholder. */
+.late {
+  animation: set-text 200ms ease-out 180ms both;
 }
 
 .breathe {

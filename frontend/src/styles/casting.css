@@ -236,13 +236,36 @@
   transform: none;
 }
 
-/* Bars and pictures poured up from a baseline. */
-.poured {
-  animation: poured 620ms var(--e-pour) both;
+/* Chart bars are poured up from the baseline and cool to their resting colour. */
+.bar {
+  animation: bar-pour 1100ms var(--e-pour) both;
 }
-@keyframes poured {
+@keyframes bar-pour {
   from {
     clip-path: inset(100% 0 0 0);
+    background-color: var(--molten);
+  }
+  45% {
+    clip-path: inset(0);
+    background-color: var(--molten);
+  }
+}
+/* One wheel of a counter. */
+.reel {
+  display: inline-block;
+  height: 1lh;
+  overflow: hidden;
+}
+.reel > span {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--digit) * -1lh));
+  animation: reel 900ms var(--e-pour) both;
+  animation-delay: calc(var(--n) * 60ms);
+}
+@keyframes reel {
+  from {
+    transform: none;
   }
 }
 

@@ -58,6 +58,23 @@ export const useStats = () => {
 
 export const useBlogKey = (id: string) => [useWorkspaceKey(), "blogs", "detail", id] as const;
 
+/** Loads a blog when a pointer or the keyboard reaches its link, so that opening it can be seamless. */
+export function usePrefetchBlog(id: string) {
+  const client = useQueryClient();
+  const queryKey = useBlogKey(id);
+  return () => void client.prefetchQuery({ queryKey, queryFn: ({ signal }) => api.get(id, signal), retry: false });
+}
+
+/** What the library already knows about a blog whose full text is still on its way. */
+export function useCachedSummary(id: string) {
+  const client = useQueryClient();
+  const ws = useWorkspaceKey();
+  return client
+    .getQueriesData<InfiniteData<BlogList>>({ queryKey: [ws, "blogs", "list"] })
+    .flatMap(([, data]) => data?.pages.flatMap((page) => page.items) ?? [])
+    .find((blog) => blog.id === id);
+}
+
 /** Writes one blog's new summary into every cached list, so a star or title changes everywhere at once. */
 export function patchLists(client: QueryClient, id: string, patch: Partial<BlogSummary>) {
   client.setQueriesData<InfiniteData<BlogList>>({ predicate: (q) => isListKey(q.queryKey) }, (data) =>

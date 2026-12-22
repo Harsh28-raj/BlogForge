@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode, Ref } from "react";
 import { resolveAsset } from "@/lib/api/client";
 import type { Blog } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
@@ -8,6 +9,50 @@ import { headings, splitTitle } from "@/lib/markdown";
 import { CARRY, canTransition, headingName, imageName } from "@/lib/view-transition";
 import { Markdown } from "./Markdown";
 import { SidePanel } from "./SidePanel";
+
+const COLUMNS = "grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[12.5rem_minmax(0,1fr)_21rem]";
+
+interface SheetProps {
+  title: string;
+  cover: string | null;
+  className?: string;
+  ref?: Ref<HTMLElement>;
+  children: ReactNode;
+}
+function Sheet({ title, cover, className, ref, children }: SheetProps) {
+  return (
+    <article
+      ref={ref}
+      data-article
+      className={cx("print-plain min-w-0 border border-line bg-sheet px-4 py-8 sm:px-8 md:px-12 md:py-14", className)}
+      style={{ viewTransitionName: CARRY.sheet }}
+    >
+      <div className="mx-auto max-w-[68ch]">
+        <ArticleCover url={cover} />
+        <h1
+          dir="auto"
+          style={{ viewTransitionName: CARRY.title }}
+          className="w-fit font-display text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.01em] md:text-5xl md:leading-[1.08]"
+        >
+          {title}
+        </h1>
+        {children}
+      </div>
+    </article>
+  );
+}
+
+/** The same page with its text still to come. */
+export function ArticleFrame({ title, cover, children }: { title: string; cover: string | null; children: ReactNode }) {
+  return (
+    <div className={COLUMNS}>
+      <div className="max-xl:hidden" />
+      <Sheet title={title} cover={cover}>
+        {children}
+      </Sheet>
+    </div>
+  );
+}
 
 export function ArticleView({ blog, arriving }: { blog: Blog; /** The run that made it has just finished on this screen. */ arriving: boolean }) {
   const { body } = useMemo(() => splitTitle(blog.markdown), [blog.markdown]);
@@ -50,25 +95,14 @@ export function ArticleView({ blog, arriving }: { blog: Blog; /** The run that m
   return (
     <>
       <ReadingProgress target={article} />
-      <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[12.5rem_minmax(0,1fr)_21rem]">
+      <div className={COLUMNS}>
         <nav aria-label="Contents" className="no-print max-xl:hidden">
           <div className="sticky top-22 max-h-[calc(100dvh-7rem)] overflow-y-auto">
             <h2 className="font-semibold">Contents</h2>
             <Contents items={contents} />
           </div>
         </nav>
-        <article
-          ref={article}
-          data-article
-          className={cx("print-plain min-w-0 border border-line bg-sheet px-4 py-8 sm:px-8 md:px-12 md:py-14", arriving && !canTransition() && "set-text")}
-          style={{ viewTransitionName: CARRY.sheet }}
-        >
-          <div className="mx-auto max-w-[68ch]">
-            <ArticleCover url={blog.cover_url} />
-            <h1
-              dir="auto"
-              style={{ viewTransitionName: CARRY.title }}
-              className="w-fit font-display text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.01em] md:text-5xl md:leading-[1.08]">{blog.title}</h1>
+        <Sheet ref={article} title={blog.title} cover={blog.cover_url} className={cx(arriving && !canTransition() && "set-text")}>
             <p className="mt-5 flex flex-wrap gap-x-5 gap-y-1 border-b border-line pb-5 text-[0.9375rem] text-lead">
               <span>{shortDate(blog.created_at)}</span>
               <span>{blog.reading_minutes} min read</span>
@@ -84,8 +118,7 @@ export function ArticleView({ blog, arriving }: { blog: Blog; /** The run that m
             <div className="mt-8">
               <Markdown>{body}</Markdown>
             </div>
-          </div>
-        </article>
+        </Sheet>
         <aside aria-label="Blog details" className="no-print max-lg:hidden">
           <div className="sticky top-22 max-h-[calc(100dvh-7rem)] overflow-y-auto pr-1">
             <SidePanel blog={blog} />
