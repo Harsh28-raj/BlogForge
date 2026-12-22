@@ -16,14 +16,14 @@ Nothing is required. With no settings at all the backend runs in demo mode on SQ
 | `GROQ_API_KEY` | | Writes the articles. [Get a key](https://console.groq.com/keys) |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | Any Groq chat model. Models without strict JSON output work but may need more attempts |
 | `TAVILY_API_KEY` | | Web research. Without it, articles are written without live sources. [Get a key](https://app.tavily.com) |
-| `HUGGINGFACE_API_KEY` | | Images with FLUX. The token needs permission to call Inference Providers, and the account needs credits. [Get a token](https://huggingface.co/settings/tokens) |
+| `HUGGINGFACE_API_KEY` | | Images with FLUX. The token needs permission to call Inference Providers, and the account needs credits. The default model is gated, so you may have to accept its terms first. [Get a token](https://huggingface.co/settings/tokens) |
 | `GOOGLE_API_KEY` | | Images with Gemini, and a fallback for text when Groq fails. The default image model needs billing enabled. [Get a key](https://aistudio.google.com/apikey) |
 | `IMAGE_PROVIDER` | `auto` | `auto` prefers Hugging Face, then Gemini. Or `huggingface`, `gemini`, `none` |
 | `MAX_IMAGES_PER_BLOG` | `3` | 0 to 3 |
-| `HF_IMAGE_MODEL` | `black-forest-labs/FLUX.1-schnell` | |
+| `HF_IMAGE_MODEL` | `black-forest-labs/FLUX.1-schnell` | A text-to-image model. Accept the terms of the default one on [its page](https://huggingface.co/black-forest-labs/FLUX.1-schnell) while signed in to the account that owns the token |
 | `HF_INFERENCE_PROVIDER` | `auto` | Which company behind Hugging Face runs the model |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Fallback text model |
-| `GEMINI_IMAGE_MODEL` | `gemini-3.1-flash-lite-image` | |
+| `GEMINI_IMAGE_MODEL` | `gemini-3.1-flash-lite-image` | Has no free tier |
 | `PROVIDER_TIMEOUT_SECONDS` | `60` | For one call. Searches use at most 30 |
 | `PROVIDER_MAX_ATTEMPTS` | `4` | 1 to 10. Images and searches use at most 3 |
 | `DEMO_DELAY` | `0.04` | Seconds between chunks of demo text. `0` is instant, which suits tests |
@@ -44,6 +44,8 @@ To write with Gemini alone, set `GOOGLE_API_KEY` and `DEMO_MODE=false`. In `auto
 | `WORKER_CONCURRENCY` | `2` | Sections or images in progress at once within one article, 1 to 9. Raising it needs higher provider rate limits |
 | `MAX_QUEUED_JOBS` | `20` | Articles that may wait. After that new requests get a 429 |
 | `RUN_TIMEOUT_SECONDS` | `1200` | A longer run is stopped and marked as failed |
+| `HEARTBEAT_SECONDS` | `10` | How often a process confirms that it is still writing its articles |
+| `ORPHAN_AFTER_SECONDS` | `60` | An article without a confirmation for this long is marked as interrupted. At least three times `HEARTBEAT_SECONDS` |
 
 ### Limits
 
@@ -54,7 +56,7 @@ To write with Gemini alone, set `GOOGLE_API_KEY` and `DEMO_MODE=false`. In `auto
 | `MAX_ACTIVE_PER_WORKSPACE` | `2` | Unfinished articles in one workspace |
 | `BLOGS_PER_DAY` | `10` | Articles a day for one workspace. Retries count |
 | `BLOGS_PER_DAY_PER_IP` | `20` | Articles a day for one network address |
-| `BLOGS_PER_DAY_GLOBAL` | `100` | Articles a day for the whole installation |
+| `BLOGS_PER_DAY_GLOBAL` | `100` | Articles a day for the whole installation. Lower it to fit your provider plan. Groq's free plan covers [about 8](DEPLOYMENT.md#before-you-start-free-plan-limits) |
 | `REFINES_PER_MINUTE_PER_IP` | `6` | Section rewrites |
 | `REFINES_PER_DAY_PER_IP` | `60` | |
 | `REFINES_PER_DAY_GLOBAL` | `300` | |

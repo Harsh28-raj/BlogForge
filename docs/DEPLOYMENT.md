@@ -20,7 +20,7 @@ Checked in December 2026 against each provider's own pages. Check again before y
 - The API **sleeps after 15 minutes** without traffic. The next visitor waits about a minute.
 - The free database **expires 30 days after it is created**. You then have 14 days to upgrade before Render deletes it and every article in it. It holds 1 GB and has no backups. A workspace can have one free database.
 - 750 instance hours a month for the whole workspace. That is enough for one service running all month.
-- Render may restart a free service at any time. A restart ends any article being written. The article is marked as failed and can be retried.
+- Render may restart a free service at any time. A restart ends any article being written. The article is marked as failed, at once or within about a minute, and can be retried.
 
 To keep data longer than a month without paying, use an outside database. See [Use another Postgres](#use-another-postgres).
 
@@ -31,9 +31,11 @@ To keep data longer than a month without paying, use an outside database. See [U
 | [Groq](https://console.groq.com/docs/rate-limits) | Writing | For the default model, `openai/gpt-oss-120b`: 10 requests and 8,000 tokens a minute, 100 requests and 200,000 tokens a day |
 | [Tavily](https://docs.tavily.com/documentation/api-credits) | Research | 1,000 credits a month |
 | [Hugging Face](https://huggingface.co/docs/inference-providers/pricing) | Images | None. Buy credits or subscribe to PRO |
-| [Gemini](https://aistudio.google.com/docs/pricing) | Images | None for the default image model. About $0.034 an image |
+| [Gemini](https://aistudio.google.com/docs/pricing) | Images, and fallback text | Text has a free tier. The default image model has none and costs about $0.034 an image |
 
-An article takes roughly one request for each section, plus several for planning and editing. The Groq free plan is therefore good for a handful of articles a day, and long ones run slowly because the pipeline waits when it reaches the per-minute limit.
+An article takes roughly one request for each section, plus several for planning and editing. We estimate that the Groq free plan covers about 8 medium articles a day. That is an estimate, not a measurement. Long articles run slowly on it, because the pipeline waits when it reaches the per-minute limit.
+
+BlogForge allows 100 articles a day by default, far more than that plan. Set `BLOGS_PER_DAY_GLOBAL` to what your plan can carry, such as `8`. Visitors then get a clear message about the limit instead of an article that fails halfway.
 
 ## 1. Deploy the backend on Render
 
@@ -52,7 +54,7 @@ An article takes roughly one request for each section, plus several for planning
 5. Copy the service's address, such as `https://blogforge-api.onrender.com`. Render adds a suffix if the name is taken.
 6. Open `https://YOUR-API.onrender.com/api/v1/health`. You should see `"status":"ok"`.
 
-Render asks for those values only once, when the blueprint is created. Change them later under the service's **Environment** page. To use Gemini for images, add `GOOGLE_API_KEY` there.
+Render asks for those values only once, when the blueprint is created. Change them later under the service's **Environment** page. To use Gemini for images, add `GOOGLE_API_KEY` there. On Groq's free plan, add `BLOGS_PER_DAY_GLOBAL` too.
 
 `render.yaml` also sets `CLIENT_IP_HEADER=CF-Connecting-IP`. Traffic reaches Render through Cloudflare, so without it the API sees every visitor as one address and they share one limit.
 
@@ -110,7 +112,7 @@ If something is wrong, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 ## Keep it running
 
 - **One instance only.** Articles are written inside the API process. Do not raise the instance count or the number of Uvicorn workers. [ARCHITECTURE.md](ARCHITECTURE.md#scaling) explains why and what would have to change.
-- **Deploys interrupt runs.** Articles in progress are marked as failed with a message, and can be retried. Deploy when it is quiet.
+- **Deploys can interrupt runs.** Render starts the new instance, sends it the traffic, and stops the old one about a minute later. An article that the old one finishes in that time is kept. One that it does not is marked as failed and can be retried. During the overlap its live progress may pause, although the result still arrives. Deploy when it is quiet.
 - **Set provider spending limits.** The built-in daily caps count articles, not money. Set a budget in each provider's console as well. See [SECURITY.md](SECURITY.md#spending).
 - **Back up.** Take a dump before the free database expires. Copy its external URL from Render and first add your address to the database's allowed IPs, because the blueprint blocks outside connections:
 
@@ -119,7 +121,7 @@ If something is wrong, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
   pg_restore --no-owner --dbname="NEW_DATABASE_URL" blogforge.dump
   ```
 
-- **Upgrading.** Missing tables are created at startup. There is no migration tool yet, so read [CHANGELOG.md](../CHANGELOG.md) before upgrading a database you care about.
+- **Upgrading.** Missing tables and new optional columns are added at startup. There is no migration tool for other changes, so read [CHANGELOG.md](../CHANGELOG.md) before upgrading a database you care about.
 
 ## Alternatives
 

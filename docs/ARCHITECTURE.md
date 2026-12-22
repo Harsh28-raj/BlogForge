@@ -152,6 +152,7 @@ erDiagram
     string workspace_id
     string run_id
     string status
+    datetime heartbeat_at
     string stage
     string title
     string topic
@@ -185,10 +186,11 @@ erDiagram
 The diagram leaves out the summary columns on `blogs`, such as `word_count`, `seo_score` and `excerpt`. They let the library list articles without loading their text.
 
 - `run_id` changes each time a blog starts or restarts. A write is accepted only if it carries the current `run_id` and the blog is still active, so a late write from a cancelled run is dropped.
+- `heartbeat_at` is renewed every 10 seconds by the process that owns the run. A run that has not been renewed for 60 seconds has lost its owner.
 - `usage_events` has one row for each generation and each rewrite. It is separate from `blogs` so that deleting an article does not give back quota.
 - There are no users. See [SECURITY.md](SECURITY.md) for what a workspace id does and does not protect.
 
-Tables are created at startup if they are missing. Changing an existing column needs a migration tool, and there is none yet.
+At startup, missing tables are created and missing nullable columns are added. Any other change to an existing column needs a migration tool, and there is none yet.
 
 ## When something fails
 
@@ -203,7 +205,8 @@ Tables are created at startup if they are missing. Changing an existing column n
 | Planning images, one image, or SEO suggestions fail | The article completes without them. SEO metadata is computed from the text |
 | Planning or a section fails for good | The blog is `failed` with a readable reason. Finished sections are kept, and it can be retried |
 | A run exceeds `RUN_TIMEOUT_SECONDS` | It fails with the code `timeout` |
-| The process restarts | Unfinished runs are marked `failed` with the code `interrupted` |
+| The process is shut down | It marks its own unfinished runs as `failed`, with the code `interrupted` |
+| The process crashes | Its heartbeats stop. The next process to start, or one already running, marks those runs as `failed` in the same way after about a minute |
 | The user cancels | Readers see it at once. The job stops at its next token or step |
 
 A retry starts again from the beginning. It does not resume from the last finished section.
@@ -216,7 +219,7 @@ Demo articles are marked `demo: true`, the UI labels them, and their sources poi
 
 ## Decisions and trade-offs
 
-**Jobs run inside the API process.** No queue, broker or second service is needed, so the project deploys as one container on a free plan. The costs are that a restart interrupts runs and that only one instance can run.
+**Jobs run inside the API process.** No queue, broker or second service is needed, so the project deploys as one container on a free plan. The costs are that a restart interrupts runs and that only one instance should run.
 
 **Images are stored in the database.** Free hosts erase their disks, and a database row disappears with its blog. The cost is database size. Images are re-encoded to keep them small. Object storage is the better choice at volume.
 
@@ -236,13 +239,22 @@ The limit is one process. `MAX_CONCURRENT_JOBS` runs are written at once, 2 by d
 
 To grow inside one process, raise `MAX_CONCURRENT_JOBS` and `WORKER_CONCURRENCY` along with your provider limits. Jobs mostly wait on the network, so CPU is rarely the problem.
 
-Running several instances today would break things: a browser could connect to an instance that does not have the run, cancel would not reach it, and any instance that starts would mark the others' runs as interrupted. To move past one process:
+Two instances overlap for a minute or so during each deploy, and that is safe. Each renews and ends only its own runs. A browser that reaches the instance without the run sees no live progress, but still learns the result. Stop works from either one.
+
+Running several instances all the time would work poorly:
+
+- Live progress reaches only browsers connected to the instance that owns the run.
+- Limits are checked under a lock inside one process, so simultaneous requests to two instances could both pass.
+- The per-minute request limit is counted separately in each.
+
+To move past one process:
 
 1. Move jobs to a queue with separate workers, such as Redis with Arq or Celery.
 2. Publish events through Redis pub/sub, and keep unsaved text there so that any instance can build a snapshot.
-3. Replace the startup check with a lease that each worker renews, so only abandoned runs are marked as failed.
-4. Keep the per-minute request limiter in Redis. The daily limits are already in the database.
-5. Move images to object storage behind a CDN.
-6. Add Alembic, because several instances cannot share startup table creation safely across versions.
+3. Keep the per-minute request limiter in Redis, and check the daily limits under a database lock.
+4. Move images to object storage behind a CDN.
+5. Add Alembic, so that schema changes do not depend on which instance starts first.
+
+Run ownership needs no change. The heartbeat already works across processes.
 
 The API contract does not need to change for any of this.

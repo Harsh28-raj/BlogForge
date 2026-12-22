@@ -2,7 +2,7 @@
 
 ## Set up
 
-You need Python 3.12, Node.js 24 (22.22.2 or newer also works) and Git. API keys are not needed.
+You need Python 3.12, Node.js 24.15 or newer (22.22.2 or newer in version 22 also works) and Git. API keys are not needed.
 
 **Windows**
 
@@ -141,13 +141,15 @@ A stage is part of the contract, because the interface shows it.
 5. Connect it in `app/pipeline/graph.py`.
 6. If it calls the model, add a prompt in `prompts.py`, add its name to `Prompt.task`, and give the demo model an answer in `providers/demo.py`. Demo mode and the tests fail without one.
 7. Frontend: add it to `Stage` in `lib/api/types.ts` and to the labels in `lib/labels.ts`, and update the mock.
-8. If it stores something new, add a column. See the next section.
+8. If it stores something new, add a nullable column. See the next section.
 
 Work that needs no visible stage can be a node inside an existing one, as `merge` is for editing.
 
 ### Change the database
 
-New tables are created at startup. New columns on an existing table are not. There is no migration tool yet, so the first change to an existing table should add Alembic, with an initial migration that matches the current tables. Until then a local SQLite file can be deleted, but a deployed database cannot.
+New tables are created at startup, and so are new columns that allow null. Give such a column no server default, and make the code accept null for older rows.
+
+Anything else, such as renaming a column, changing its type or making it required, is not applied. There is no migration tool yet, so the first change of that kind should add Alembic, with an initial migration that matches the current tables.
 
 ### Update dependencies
 

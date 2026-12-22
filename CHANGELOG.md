@@ -23,7 +23,7 @@ The single Streamlit app becomes a separate backend and frontend.
 
 ### Changed
 
-- The default Groq model is now `openai/gpt-oss-120b`. Set `GROQ_MODEL` to change it.
+- The default Groq model is now `openai/gpt-oss-120b`. The old one, `llama-3.3-70b-versatile`, was shut down by Groq on 16 August 2026. Set `GROQ_MODEL` to change it.
 - A failed image no longer puts an error note in the article. The article completes without it.
 - Failed searches are now reported on the article. Before, they were ignored without a message.
 - The Streamlit app moved to `legacy/streamlit/`. **If you run it on Streamlit Cloud, read [its README](legacy/streamlit/README.md) before you merge.**

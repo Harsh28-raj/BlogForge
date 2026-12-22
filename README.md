@@ -39,7 +39,7 @@ docker compose up --build
 
 Open <http://localhost:8080>.
 
-**On Windows, without Docker.** You need Python 3.12 and Node.js 24 (22.22.2 or newer also works).
+**On Windows, without Docker.** You need Python 3.12 and Node.js 24.15 or newer.
 
 ```powershell
 git clone https://github.com/Harsh28-raj/BlogForge.git
@@ -145,7 +145,7 @@ Run only one instance of the backend. Articles are written inside its process.
 
 ## Earlier version
 
-BlogForge began as a single Streamlit app. That version is still online at <https://blogforge-ai18.streamlit.app/>, and its code is in [`legacy/streamlit/`](legacy/streamlit/README.md). It does not have most of the features above.
+BlogForge began as a single Streamlit app. That version has a page at <https://blogforge-ai18.streamlit.app/>, and its code is in [`legacy/streamlit/`](legacy/streamlit/README.md). It depends on a Groq model that has since been shut down, so it probably no longer writes articles. It also lacks most of the features above.
 
 ## Author
 

@@ -1,6 +1,8 @@
 # BlogForge on Streamlit (earlier version)
 
-This is the first version of BlogForge: one Streamlit app that runs the LangGraph pipeline in the same process as the page. It is kept for reference and because the [public demo](https://blogforge-ai18.streamlit.app/) still runs it. New work happens in `backend/` and `frontend/`.
+This is the first version of BlogForge: one Streamlit app that runs the LangGraph pipeline in the same process as the page. It is kept for reference and because the [public demo](https://blogforge-ai18.streamlit.app/) uses it. New work happens in `backend/` and `frontend/`.
+
+> **It probably cannot write articles any more.** `bwa_backend.py` always uses the Groq model `llama-3.3-70b-versatile`, which [Groq shut down on 16 August 2026](https://console.groq.com/docs/deprecations) for free and developer accounts. To use this version, change the model name in the line `llm = ChatGroq(...)`. Groq recommends `openai/gpt-oss-120b`. We have not tested the old app with it.
 
 | File | What it holds |
 |---|---|

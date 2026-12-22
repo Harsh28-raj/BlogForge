@@ -28,13 +28,15 @@ A CORS message can also hide a different problem. While a server is starting or 
 
 **No sources.** Check `research_available` in `/config`. If it is `false`, set `TAVILY_API_KEY`. If it is `true`, the topic may have been judged evergreen: choose to always research when you start the article. The research note on the article gives the reason.
 
-**No images.** Check `images_available` in `/config`. If it is `true` and images fail, the logs have the reason. A Hugging Face account without credits and a Google project without billing are the usual ones. The article itself still completes.
+**No images.** Check `images_available` in `/config`. If it is `true` and images fail, the logs have the reason. The usual ones are a Hugging Face account without credits, a Hugging Face model whose terms you have not accepted, and a Google project without billing. The article itself still completes.
+
+**"The configured language model is not available."** The model name is wrong or Groq has retired it. Check [Groq's list](https://console.groq.com/docs/models) and set `GROQ_MODEL`.
 
 **It is slow.** The Groq free plan allows 8,000 tokens a minute, and the pipeline waits when it reaches that. Choose a short article, or upgrade the plan. Leave `WORKER_CONCURRENCY` low on a free plan.
 
-**"The language model is over its rate limit."** Usually the daily quota is spent. Groq's console shows when it resets. Adding `GOOGLE_API_KEY` gives the pipeline a second model to fall back on.
+**"The language model is over its rate limit."** Usually the daily quota is spent. Groq's console shows when it resets. Lower `BLOGS_PER_DAY_GLOBAL` to stay inside it. Adding `GOOGLE_API_KEY` gives the pipeline a second model to fall back on.
 
-**"The server restarted while this blog was being written."** A deploy, a crash or a host restart ended the run. Retry it. If this happens to every article, check that only one instance and one worker are running.
+**"The server restarted while this blog was being written."** A deploy, a crash or a host restart ended the run. Retry it. If it happens often, look for crashes or a lack of memory in the host's logs.
 
 **"You have reached the limit of 10 blogs in 24 hours."** This is BlogForge's own limit. The error says how long to wait. Change it with the variables under [Limits](CONFIGURATION.md#limits).
 
@@ -43,6 +45,8 @@ A CORS message can also hide a different problem. While a server is starting or 
 **Progress appears all at once at the end.** Something between the browser and the API is buffering the response. Turn buffering off for `/api/v1/blogs/*/events`.
 
 **My library is empty.** The workspace id lives in the browser. A different browser, a private window or a different address for the site each has its own. If you saved the old id, enter it on the settings page.
+
+**It shows "writing" but nothing moves.** If the server crashed, the article is marked as failed about a minute after it stopped. Then you can retry it. During a deploy the live view can also pause while the old instance finishes the article.
 
 ## Database
 
