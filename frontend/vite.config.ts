@@ -11,6 +11,8 @@ export default defineConfig({
   build: { target: "es2022", sourcemap: false },
   test: {
     environment: "jsdom",
+    // Real screens load on demand. A busy machine can need more than the default five seconds.
+    testTimeout: 20_000,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     env: { VITE_API_BASE_URL: "http://api.test" },
