@@ -1,0 +1,54 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, openSeeded, test } from "./helpers";
+
+const SCREENS = { landing: "/", library: "/app", composer: "/app/new", insights: "/app/insights", settings: "/app/settings", missing: "/app/nowhere" };
+const WIDTHS = [375, 768, 1024, 1440];
+
+for (const width of WIDTHS)
+  test(`nothing scrolls sideways at ${width} pixels`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [name, path] of Object.entries(SCREENS)) {
+      await openSeeded(page, path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBe(0);
+    }
+    await page.goto("/app");
+    await page.getByRole("link", { name: "Postgres or SQLite for a small web app" }).click();
+    await expect(page.locator("[data-article]")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  });
+
+for (const theme of ["light", "dark"] as const)
+  test(`no accessibility violations in the ${theme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    const check = async (name: string) => {
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations.map((v) => `${name}: ${v.id} at ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    };
+    for (const [name, path] of Object.entries(SCREENS)) {
+      await openSeeded(page, path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await check(name);
+    }
+    await page.goto("/app");
+    await page.getByRole("link", { name: "How vector clocks order events across servers" }).click();
+    await expect(page.locator("[data-article]")).toBeVisible();
+    await check("article");
+    await page.getByRole("button", { name: "Refine" }).click();
+    await check("refine");
+  });
+
+test("the command palette works from the keyboard and returns focus", async ({ page }) => {
+  await openSeeded(page, "/app/settings");
+  const opener = page.getByRole("button", { name: "Search and commands" });
+  await opener.focus();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("combobox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox").fill("insights");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/insights/);
+});
