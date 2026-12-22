@@ -47,6 +47,8 @@ REMOTE_POLL_SECONDS = 2.0
 _refine_slots = threading.BoundedSemaphore(4)
 # Rendering a large article is CPU-bound and would otherwise be able to starve running jobs.
 _export_slots = threading.BoundedSemaphore(2)
+# Exports waiting for a slot each occupy a request thread, so only a few may wait.
+_export_queue = threading.BoundedSemaphore(8)
 
 router = APIRouter(
     prefix="/blogs",
@@ -243,19 +245,20 @@ def export_blog(
         ids = exporter.referenced_images(text)
         stored = repo.get_images(session, blog_id, ids)
         images = {image_id: stored[image_id] for image_id in ids if image_id in stored}
-    if not _export_slots.acquire(timeout=20):
-        raise ApiError("rate_limited", "The server is busy exporting. Try again shortly.", retry_after=10)
+    # Rendering can wait and is slow, so give the connection back first. The images stay readable.
+    session.close()
+    busy = ApiError("rate_limited", "The server is busy exporting. Try again shortly.", retry_after=10)
+    if not _export_queue.acquire(blocking=False):
+        raise busy
     try:
-        if file_format == "md":
-            result = exporter.to_markdown(title, text, base)
-        elif file_format == "html":
-            result = exporter.to_html(title, text, description, language, images)
-        elif file_format == "docx":
-            result = exporter.to_docx(title, text, description, images)
-        else:
-            result = exporter.to_zip(title, text, description, language, images)
+        if not _export_slots.acquire(timeout=20):
+            raise busy
+        try:
+            result = _render(file_format, title, text, description, language, images, base)
+        finally:
+            _export_slots.release()
     finally:
-        _export_slots.release()
+        _export_queue.release()
     return Response(
         result.content,
         media_type=result.media_type,
@@ -264,6 +267,19 @@ def export_blog(
             "Cache-Control": "no-store",
         },
     )
+
+
+def _render(
+    file_format: str, title: str, text: str, description: str, language: str, images: exporter.Images,
+    base: str,
+) -> exporter.ExportFile:  # fmt: skip
+    if file_format == "md":
+        return exporter.to_markdown(title, text, base)
+    if file_format == "html":
+        return exporter.to_html(title, text, description, language, images)
+    if file_format == "docx":
+        return exporter.to_docx(title, text, description, images)
+    return exporter.to_zip(title, text, description, language, images)
 
 
 def _request_base(request: Request, trusted_hops: int) -> str:

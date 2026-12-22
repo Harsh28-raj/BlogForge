@@ -183,8 +183,7 @@ def to_docx(title: str, text: str, description: str, images: Images) -> ExportFi
         with_title(title, text), lambda image_id: f"/api/v1/images/{image_id}" if image_id in images else None
     )
     writer = _DocxWriter(images)
-    for node in lxml_html.fromstring(f"<div>{fragment}</div>"):
-        writer.block(node)
+    writer.blocks(lxml_html.fromstring(f"<div>{fragment}</div>"))
     properties = writer.document.core_properties
     properties.title, properties.comments, properties.author = title[:255], description[:255], "BlogForge"
     buffer = io.BytesIO()
@@ -202,6 +201,17 @@ class _DocxWriter:
         code = self.document.styles.add_style("Code Block", WD_STYLE_TYPE.PARAGRAPH)
         code.font.name, code.font.size = "Consolas", Pt(9)
         code.paragraph_format.left_indent = Inches(0.25)
+
+    def blocks(self, parent) -> None:
+        """Write every child, and text left between them where sanitising removed a wrapper tag."""
+        self.loose_text(parent.text)
+        for node in parent:
+            self.block(node)
+            self.loose_text(node.tail)
+
+    def loose_text(self, value: str | None) -> None:
+        if value and value.strip():
+            self.text(self.document.add_paragraph(), value.strip(), {})
 
     def block(self, node, depth: int = 0) -> None:
         tag = node.tag

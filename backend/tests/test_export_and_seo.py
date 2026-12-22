@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import re
+import threading
 import time
 import zipfile
 from urllib.parse import unquote
@@ -228,3 +229,34 @@ def test_rendering_stays_fast_on_hostile_input(unit):
     started = time.perf_counter()
     export.safe_fragment("x " + unit * (30_000 // len(unit)), lambda _: None)
     assert time.perf_counter() - started < 10
+
+
+def test_docx_keeps_text_inside_raw_html_blocks():
+    result = export.to_docx("T", "# T\n\n<div>Hello <b>big</b> world</div>\n\nend\n", "", {})
+    text = " ".join(p.text for p in Document(io.BytesIO(result.content)).paragraphs)
+    assert text.split() == ["T", "Hello", "big", "world", "end"]
+
+
+def test_export_renders_without_a_database_connection(api, monkeypatch):
+    blog = api.generate()
+    held = []
+    original = export.to_html
+
+    def spy(*args):
+        held.append(api.app.state.db.engine.pool.checkedout())
+        return original(*args)
+
+    monkeypatch.setattr(export, "to_html", spy)
+    assert "data:image/png" in download(api, blog, "html").text
+    assert held == [0]
+
+
+def test_waiting_exports_are_bounded(api, monkeypatch):
+    blog = api.generate()
+    monkeypatch.setattr("app.api.routes.blogs._export_queue", threading.BoundedSemaphore(1))
+    from app.api.routes import blogs
+
+    with blogs._export_queue:
+        response = api.request("GET", f"/blogs/{blog['id']}/export?format=md")
+    assert response.status_code == 429 and response.headers["retry-after"]
+    download(api, blog, "md")
