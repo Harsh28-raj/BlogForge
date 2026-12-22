@@ -22,6 +22,12 @@ def clean_text(value: str) -> str:
     return _UNSAFE.sub("", value.replace("\r\n", "\n").replace("\r", "\n"))
 
 
+def model_text(value: str) -> str:
+    """Clean model output. Some models write non-breaking hyphens, which overflow narrow screens and
+    stop "real-time" matching in search and SEO checks."""
+    return clean_text(value).replace("\u2011", "-")
+
+
 def one_line(value: str) -> str:
     return " ".join(clean_text(value).split())
 

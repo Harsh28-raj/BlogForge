@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 from pydantic import BaseModel
 
+from app.core.text import model_text
 from app.pipeline.editing import assemble, image_markdown, keep_known_links, normalise_section
 from app.pipeline.errors import ProviderError, RunCancelled
 from app.pipeline.nodes.planning import finalise_plan
@@ -412,3 +413,7 @@ def test_rate_limit_waits_do_not_use_up_attempts():
     limited = LimitedModel(5)
     LanguageModel([limited, LimitedModel(0)]).stream(prompt, on_text=lambda _: None, cancelled=clock)
     assert limited.refusals == 4 and clock.waits == []
+
+
+def test_model_text_uses_plain_hyphens():
+    assert model_text("Retrieval\u2011Augmented 10\u201350 ms\x00") == "Retrieval-Augmented 10\u201350 ms"

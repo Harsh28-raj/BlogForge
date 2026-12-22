@@ -12,7 +12,7 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ValidationError
 
-from app.core.text import clean_text
+from app.core.text import model_text
 from app.pipeline.errors import ProviderError, RunCancelled
 
 logger = logging.getLogger(__name__)
@@ -187,7 +187,7 @@ class LanguageModel:
                 current = attempt_prompt
                 raw = with_retry(lambda current=current: provider.structured(current, schema), **options)
                 try:
-                    result = schema.model_validate_json(clean_text(_json_object(raw)))
+                    result = schema.model_validate_json(model_text(_json_object(raw)))
                     if check:
                         check(result)
                     return result
@@ -233,7 +233,7 @@ class LanguageModel:
             for piece in provider.stream(prompt):
                 if cancelled and cancelled.is_set():
                     raise RunCancelled
-                if piece := clean_text(piece):
+                if piece := model_text(piece):
                     started = True
                     parts.append(piece)
                     on_text(piece)
