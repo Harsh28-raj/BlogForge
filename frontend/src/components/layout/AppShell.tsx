@@ -89,7 +89,7 @@ export function AppShell() {
         </div>
       </header>
       <ServerNotice />
-      <main id="main" tabIndex={-1} aria-busy={loading || undefined} className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-16">
+      <main id="main" tabIndex={-1} aria-busy={loading || undefined} className="flex-1 overflow-x-clip pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-16">
         <Outlet />
       </main>
       <nav

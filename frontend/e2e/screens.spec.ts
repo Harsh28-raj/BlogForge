@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, openSeeded, test } from "./helpers";
+import { expect, openSeeded, startRun, test } from "./helpers";
 
 const SCREENS = { landing: "/", library: "/app", composer: "/app/new", insights: "/app/insights", settings: "/app/settings", missing: "/app/nowhere" };
 const WIDTHS = [375, 768, 1024, 1440];
@@ -17,6 +17,13 @@ for (const width of WIDTHS)
     await expect(page.locator("[data-article]")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   });
+
+test("the casting view fits a phone while sparks fly", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await startRun(page, "How vector clocks order events across servers");
+  await expect(page.getByRole("article", { name: /\. Writing$/ }).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
 
 for (const theme of ["light", "dark"] as const)
   test(`no accessibility violations in the ${theme} theme`, async ({ page }) => {

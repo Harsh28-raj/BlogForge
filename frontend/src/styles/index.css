@@ -85,6 +85,7 @@
     color: var(--ink);
     box-shadow: var(--shadow);
     max-height: calc(100dvh - 1.5rem);
+    overscroll-behavior: contain;
     opacity: 0;
     transition:
       opacity var(--t-exit) ease-in,
@@ -175,16 +176,6 @@
     border-width: 0 0 0 1px;
   }
 }
-html:has(dialog.sheet[open]) {
-  overflow: hidden;
-  scrollbar-gutter: stable;
-  /* The empty gutter lies outside the backdrop, so the page itself is shaded to match. */
-  background: linear-gradient(var(--scrim), var(--scrim)), var(--bg);
-}
-html:has(dialog.sheet[open]) body {
-  background: var(--bg);
-}
-
 /* A quick load should not flash a placeholder. */
 .late {
   animation: set-text 200ms ease-out 180ms both;
