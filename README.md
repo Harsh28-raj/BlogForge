@@ -9,7 +9,7 @@ It is a FastAPI and LangGraph backend with a React frontend. The two are separat
 ## What it does
 
 - **Decides whether to search.** Evergreen topics are written directly. Current ones are researched on the web first, and the reason is shown.
-- **Writes sections in parallel.** Each section has its own agent. The page streams the text as it arrives.
+- **Writes sections in parallel.** Each section has its own agent, and two work at a time by default. `WORKER_CONCURRENCY` raises that. The page streams the text as it arrives.
 - **Cites only what it found.** Links that did not come from research are removed.
 - **Adds images.** Up to three, where they help, with captions and alt text.
 - **Checks the article.** An SEO score and a readability score from fixed rules, with a list of what to fix. They update when you edit.

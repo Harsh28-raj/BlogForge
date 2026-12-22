@@ -80,12 +80,12 @@ flowchart TD
 | Routing | `router` | Picks a mode. `closed_book` is evergreen and needs no search. `hybrid` is evergreen with current examples. `open_book` is news, limited to recent sources |
 | Research | `research` | Runs up to 6 queries, removes duplicates, and keeps up to 12 sources. Skipped for `closed_book` |
 | Planning | `orchestrator` | Writes the title, tone, audience and a brief for each section |
-| Writing | `worker` | One agent for each section, several at a time |
+| Writing | `worker` | One agent for each section. Two run at a time by default |
 | Editing | `merge` | Fixes headings, removes unknown links and lists the sources that were cited. No model call |
-| Images | `plan_images`, `illustrate`, `place_images` | Chooses up to 3 sections and generates their images in parallel |
+| Images | `plan_images`, `illustrate`, `place_images` | Chooses up to 3 sections and generates their images, two at a time by default |
 | SEO | `seo` | The model suggests metadata. Plain code computes the score |
 
-`worker` and `illustrate` are fanned out with LangGraph's `Send`. `WORKER_CONCURRENCY` caps how many run at once in one article.
+`worker` and `illustrate` are fanned out with LangGraph's `Send`. `WORKER_CONCURRENCY` caps how many run at once in one article. The default is 2, which suits free provider plans, so the other sections wait their turn.
 
 The code does not trust the model with facts it can check itself:
 
@@ -115,7 +115,7 @@ sequenceDiagram
   J->>P: route, search, plan
   J->>D: save each step
   J-->>B: stage, route, evidence, plan
-  par each section
+  par each section, two at a time by default
     J->>P: stream section
     J-->>B: section_delta
     J->>D: save finished section
