@@ -141,7 +141,7 @@ A stage is part of the contract, because the interface shows it.
 5. Connect it in `app/pipeline/graph.py`.
 6. If it calls the model, add a prompt in `prompts.py`, add its name to `Prompt.task`, and give the demo model an answer in `providers/demo.py`. Demo mode and the tests fail without one.
 7. Frontend: add it to `Stage` in `lib/api/types.ts` and to the labels in `lib/labels.ts`, and update the mock.
-8. If it stores something new, add a nullable column. See the next section.
+8. If it stores something new, add a column that is nullable or has a server default. See the next section.
 
 Work that needs no visible stage can be a node inside an existing one, as `merge` is for editing.
 

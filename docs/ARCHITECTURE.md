@@ -190,7 +190,7 @@ The diagram leaves out the summary columns on `blogs`, such as `word_count`, `se
 - `usage_events` has one row for each generation and each rewrite. It is separate from `blogs` so that deleting an article does not give back quota.
 - There are no users. See [SECURITY.md](SECURITY.md) for what a workspace id does and does not protect.
 
-At startup, missing tables are created and missing nullable columns are added. Any other change to an existing column needs a migration tool, and there is none yet.
+At startup, missing tables are created and missing columns are added if they are nullable or have a server default. Any other change to an existing column needs a migration tool, and there is none yet.
 
 ## When something fails
 
