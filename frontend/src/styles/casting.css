@@ -1,0 +1,281 @@
+/* A slug is one cast line of metal. data-heat: cold (waiting), hot (being written), cool (set), dead (stopped).
+   Heat is a separate molten layer (.slug-heat) over the resting colour: it is poured in with clip-path
+   and cools by fading, so a running page only ever animates clip-path, opacity, transform and colour. */
+.slug {
+  position: relative;
+  isolation: isolate;
+  border-radius: 2px;
+  background-color: var(--slug);
+  color: var(--ink);
+  transition: color var(--t-micro) ease-out;
+}
+/* The bevel, and the nick a compositor feels for along one edge. */
+.slug::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 0 var(--slug-high),
+    inset 0 -2px 0 var(--slug-low);
+  background: linear-gradient(var(--slug-low), var(--slug-low)) 0 1.05rem / 4px 0.8rem no-repeat;
+  transition: opacity var(--t-cool) ease-out;
+}
+/* Too small for a nick. */
+.slug-small::before {
+  background: none;
+}
+/* The glow holds still while the metal is hot. A pulse this large would redraw the screen on every frame. */
+.slug::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 36px 4px var(--molten);
+  opacity: 0;
+  transition: opacity var(--t-cool) ease-out;
+}
+
+.slug-heat {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--molten);
+  clip-path: inset(100% 0 0 0);
+  opacity: 0;
+  pointer-events: none;
+}
+/* Light moving over liquid metal. */
+.slug-heat::before {
+  content: "";
+  position: absolute;
+  inset: -20% -60%;
+  background: linear-gradient(105deg, transparent 38%, var(--molten-high) 50%, transparent 62%);
+  opacity: 0;
+}
+.slug-heat::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 1px 0 var(--molten-high),
+    inset 0 -2px 0 color-mix(in srgb, var(--molten) 72%, black);
+}
+
+/* Ink changes in one step, when the metal behind it is as far from the old colour as from the new. A fade
+   between the two inks would pass through the colour of the metal. */
+.slug[data-heat="hot"] {
+  color: var(--molten-ink);
+  transition: color 0s linear calc(var(--t-pour) * 0.4);
+}
+.slug[data-heat="hot"] > .slug-heat {
+  clip-path: inset(0);
+  opacity: 1;
+  transition: clip-path var(--t-pour) var(--e-pour);
+}
+.slug[data-heat="hot"] > .slug-heat::before {
+  opacity: 0.6;
+  animation: shimmer 2.6s linear infinite;
+}
+.slug[data-heat="hot"]::after {
+  opacity: 0.45;
+}
+@keyframes shimmer {
+  from {
+    transform: translateX(-42%);
+  }
+  to {
+    transform: translateX(42%);
+  }
+}
+.slug[data-heat="cool"] {
+  background-color: var(--sheet);
+  transition: color 0s linear calc(var(--t-cool) * 0.2);
+}
+.slug[data-heat="cool"] > .slug-heat {
+  clip-path: inset(0);
+  opacity: 0;
+  transition: opacity var(--t-cool) ease-out;
+}
+.slug[data-heat="cool"]::before {
+  opacity: 0;
+}
+.slug[data-heat="dead"]::before {
+  opacity: 0.5;
+}
+/* Grey and green labels are not readable on hot metal, so they appear once it has cooled. */
+.slug[data-heat="cool"] .cools {
+  animation: set-text 300ms ease-out calc(var(--t-cool) * 0.45) both;
+}
+
+/* The page-shaped frame. Its four bars are real elements so that it can come apart at the end. */
+.forme {
+  position: relative;
+  padding: 10px;
+}
+.forme-sheet {
+  background: var(--sheet);
+  transition: transform var(--t-unlock) var(--e-heat);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.forme-bar {
+  position: absolute;
+  background: var(--slug);
+  box-shadow:
+    inset 0 1px 0 var(--slug-high),
+    inset 0 -1px 0 var(--slug-low);
+  transition:
+    transform var(--t-unlock) var(--e-exit),
+    opacity var(--t-unlock) var(--e-exit);
+}
+.forme-bar[data-side="top"] {
+  inset: 0 0 auto;
+  height: 10px;
+}
+.forme-bar[data-side="bottom"] {
+  inset: auto 0 0;
+  height: 10px;
+}
+.forme-bar[data-side="left"] {
+  inset: 10px auto 10px 0;
+  width: 10px;
+}
+.forme-bar[data-side="right"] {
+  inset: 10px 0 10px auto;
+  width: 10px;
+}
+/* Pressed for a moment, so that opening into the article reads as release. */
+.forme[data-unlocked="true"] > .forme-sheet {
+  transform: scale(0.975);
+}
+.forme[data-unlocked="true"] > .forme-bar {
+  opacity: 0;
+}
+.forme[data-unlocked="true"] > [data-side="top"] {
+  transform: translateY(-48px);
+}
+.forme[data-unlocked="true"] > [data-side="bottom"] {
+  transform: translateY(48px);
+}
+.forme[data-unlocked="true"] > [data-side="left"] {
+  transform: translateX(-48px);
+}
+.forme[data-unlocked="true"] > [data-side="right"] {
+  transform: translateX(48px);
+}
+
+/* The newest words arrive hottest. The text itself stays ink so it is always readable. */
+.hot-text {
+  animation: hot-text 550ms ease-out both;
+  border-radius: 2px;
+  box-decoration-break: clone;
+}
+@keyframes hot-text {
+  from {
+    background-color: var(--molten-high);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.set-text {
+  animation: set-text 450ms ease-out 180ms both;
+}
+@keyframes set-text {
+  from {
+    opacity: 0;
+  }
+}
+/* A picture is pulled off the plate from the top down. */
+.pull {
+  animation: pull 700ms var(--e-pour) both;
+}
+@keyframes pull {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* A channel that metal runs down, one length per stage. */
+.channel {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--line);
+}
+.channel > span {
+  position: absolute;
+  inset: 0;
+  background: var(--molten);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition:
+    transform 500ms var(--e-pour),
+    background-color var(--t-cool) ease-out;
+}
+.channel[data-flow="part"] > span {
+  transform: scaleY(0.5);
+}
+.channel[data-flow="full"] > span {
+  background: var(--lead);
+  transform: none;
+}
+
+/* Chart bars are poured up from the baseline and cool to their resting colour. */
+.bar {
+  animation: bar-pour 1100ms var(--e-pour) both;
+}
+@keyframes bar-pour {
+  from {
+    clip-path: inset(100% 0 0 0);
+    background-color: var(--molten);
+  }
+  45% {
+    clip-path: inset(0);
+    background-color: var(--molten);
+  }
+}
+/* One wheel of a counter. */
+.reel {
+  display: inline-block;
+  height: 1lh;
+  overflow: hidden;
+}
+.reel > span {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--digit) * -1lh));
+  animation: reel 900ms var(--e-pour) both;
+  animation-delay: calc(var(--n) * 60ms);
+}
+@keyframes reel {
+  from {
+    transform: none;
+  }
+}
+
+/* A compositor's tray: a lip on two sides that sorts slide against. */
+.tray {
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--slug-low);
+  border-bottom: 4px solid var(--slug-low);
+}
+/* A status changing under your eyes lands like a stamp. */
+.stamp {
+  animation: stamp 260ms var(--e-heat) both;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.35) rotate(-3deg);
+  }
+}

@@ -1,0 +1,49 @@
+# Render blueprint: the API and its Postgres database.
+# The frontend is deployed separately. Steps: docs/DEPLOYMENT.md
+# Schema: https://render.com/docs/blueprint-spec
+#
+# Both resources use the free plan. Read this before relying on it:
+#   - The API sleeps after 15 minutes without traffic and takes about a minute to wake.
+#   - The free database EXPIRES 30 DAYS after creation. You then have 14 days to
+#     upgrade before it is deleted. It has no backups.
+
+services:
+  - type: web
+    name: blogforge-api
+    runtime: docker
+    plan: free
+    region: oregon          # must match the database; cannot be changed later
+    rootDir: backend        # only changes under backend/ trigger a deploy
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: checksPass
+    numInstances: 1         # jobs run inside the process, so never scale this out
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: blogforge-db
+          property: connectionString
+      # Asked for once, when the blueprint is created. Leave GROQ_API_KEY empty for demo mode.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: HUGGINGFACE_API_KEY
+        sync: false
+      # The address of the deployed frontend, no trailing slash.
+      - key: CORS_ORIGINS
+        sync: false
+      # Cloudflare sits in front of Render and overwrites this header, so callers cannot forge it.
+      # Without it every visitor shares one per-IP limit.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      - key: IP_HASH_SALT
+        generateValue: true
+
+databases:
+  - name: blogforge-db
+    plan: free
+    region: oregon
+    postgresMajorVersion: "17"
+    databaseName: blogforge
+    user: blogforge
+    ipAllowList: []         # private network only

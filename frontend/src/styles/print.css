@@ -1,0 +1,43 @@
+@media print {
+  :root,
+  :root[data-theme="dark"] {
+    color-scheme: light;
+    --bg: #fff;
+    --sheet: #fff;
+    --ink: #000;
+    --lead: #444;
+    --line: #bbb;
+    --control: #777;
+    --cooled: #1f6b5c;
+    --danger: #8e1b21;
+    --code-blue: #285a86;
+  }
+  @page {
+    margin: 18mm 16mm;
+  }
+  .no-print,
+  dialog {
+    display: none !important;
+  }
+  .print-plain {
+    display: block !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .article {
+    max-width: none;
+    font-size: 11pt;
+  }
+  .article :is(h2, h3, h4) {
+    break-after: avoid;
+  }
+  .article :is(figure, pre, tr, blockquote) {
+    break-inside: avoid;
+  }
+  .article pre {
+    white-space: pre-wrap;
+  }
+}

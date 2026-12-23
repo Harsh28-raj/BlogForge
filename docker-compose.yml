@@ -1,0 +1,79 @@
+# The whole stack on one machine: Postgres, the API and the web app.
+#
+#   docker compose up --build
+#
+# Web app: http://localhost:8080   API: http://localhost:8000/api/v1/health
+#
+# No keys are needed. Without GROQ_API_KEY the API runs in demo mode.
+# To use real providers, put keys in backend/.env (see backend/.env.example).
+
+name: blogforge
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: blogforge
+      POSTGRES_USER: blogforge
+      # Not published to the host. Change it if you publish the port.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-blogforge}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blogforge -d blogforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: ./backend/.env
+        required: false
+    # These win over backend/.env, which is written for running without Docker.
+    environment:
+      DATABASE_URL: postgresql://blogforge:${POSTGRES_PASSWORD:-blogforge}@db:5432/blogforge
+      CORS_ORIGINS: http://localhost:${WEB_PORT:-8080}
+      PORT: "8000"
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Used by the browser, so it must be an address the browser can reach.
+        # Baked in at build time: rebuild after changing it.
+        VITE_API_BASE_URL: http://localhost:${API_PORT:-8000}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  db-data:

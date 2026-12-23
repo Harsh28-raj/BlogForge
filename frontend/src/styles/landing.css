@@ -1,0 +1,115 @@
+/* Only the landing page loads this file. */
+.letter {
+  position: relative;
+  display: inline-block;
+  /* The empty mould: readable from the first frame, before any metal arrives. */
+  color: color-mix(in srgb, var(--lead) 62%, var(--slug));
+}
+.letter-fill,
+.letter-warm {
+  position: absolute;
+  inset: 0;
+}
+.letter-fill {
+  color: var(--ink);
+  animation:
+    letter-pour var(--hero-fill) ease-out both,
+    letter-cool var(--hero-cool) ease-in-out both;
+  animation-delay:
+    calc(var(--hero-wait) + var(--n) * var(--hero-letter)),
+    calc(var(--hero-wait) + var(--n) * var(--hero-letter) + var(--hero-fill) * 0.6);
+}
+/* Negative insets leave room for descenders and overhanging serifs. */
+@keyframes letter-pour {
+  from {
+    clip-path: inset(95% -12% -25% -12%);
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(-12% -12% -25% -12%);
+  }
+}
+@keyframes letter-cool {
+  from {
+    color: var(--molten-high);
+  }
+  30% {
+    color: var(--molten);
+  }
+  to {
+    color: var(--ink);
+  }
+}
+.letter-warm {
+  color: var(--molten);
+  opacity: 0;
+  transition: opacity 1200ms ease-out;
+}
+/* Each bar of metal glows while its own line is being poured. */
+.cast-line::after {
+  animation: cast-glow calc(var(--count) * var(--hero-letter) + var(--hero-cool)) ease-in-out both;
+  animation-delay: calc(var(--hero-wait) + var(--n) * var(--hero-letter));
+}
+@keyframes cast-glow {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  45% {
+    opacity: 0.6;
+  }
+}
+
+.lane {
+  animation: lane 1700ms ease-in-out both;
+  animation-delay: calc(var(--row) * 1150ms + var(--late) * 220ms);
+}
+@keyframes lane {
+  0% {
+    clip-path: inset(100% 0 0 0);
+    opacity: 1;
+  }
+  22%,
+  60% {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0);
+    opacity: 0;
+  }
+}
+/* The bars sit on the resting ink colour, which is light in the dark theme and unreadable on molten. */
+.slug:has(> .lane) {
+  animation: lane-ink 1700ms ease-in-out both;
+  animation-delay: calc(var(--row) * 1150ms + var(--late) * 220ms);
+}
+@keyframes lane-ink {
+  15%,
+  65% {
+    color: var(--molten-ink);
+  }
+}
+
+/* Text is set into the page a line at a time, like slugs dropped into a galley. */
+.setting {
+  clip-path: inset(0 -1rem 100% -1rem);
+}
+.setting[data-seen="true"] {
+  animation: setting calc(var(--lines) * 95ms) steps(var(--lines), end) both;
+  animation-delay: calc(var(--before) * 95ms);
+}
+@keyframes setting {
+  from {
+    clip-path: inset(0 -1rem 100% -1rem);
+  }
+  to {
+    clip-path: inset(0 -1rem -0.5rem -1rem);
+  }
+}
+:root[data-motion="reduced"] .setting {
+  clip-path: none;
+}

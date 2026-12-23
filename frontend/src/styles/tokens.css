@@ -1,0 +1,43 @@
+/* Semantic colours from docs/DESIGN.md. src/styles/contrast.test.ts measures every text pair. */
+:root {
+  color-scheme: light;
+  --bg: #e8ebed;
+  --sheet: #fafbfb;
+  --ink: #13191d;
+  --lead: #4b585f;
+  --line: #c9d0d4;
+  --control: #77858d;
+  --slug: #d3d9dd;
+  --slug-high: #f0f3f4;
+  --slug-low: #aab4ba;
+  --molten: #ff6a2b;
+  --molten-high: #ffc5a1;
+  --molten-ink: #13191d;
+  --molten-text: #b23a06;
+  --cooled: #1f6b5c;
+  --danger: #b4232a;
+  --code-blue: #285a86;
+  --scrim: rgb(19 25 29 / 0.5);
+  --shadow: 0 12px 32px -12px rgb(19 25 29 / 0.35);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101417;
+  --sheet: #191f23;
+  --ink: #e9edef;
+  --lead: #9fadb5;
+  --line: #2d363c;
+  --control: #6a7982;
+  --slug: #283137;
+  --slug-high: #3b474e;
+  --slug-low: #0b0e10;
+  --molten: #ff7a3d;
+  --molten-high: #ffcdae;
+  --molten-ink: #13191d;
+  --molten-text: #ff9a6b;
+  --cooled: #6cc3af;
+  --danger: #ff8a8a;
+  --code-blue: #8fbce6;
+  --scrim: rgb(4 6 7 / 0.7);
+  --shadow: 0 12px 32px -12px rgb(0 0 0 / 0.8);
+}
